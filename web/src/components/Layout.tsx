@@ -66,6 +66,7 @@ function BrandMark() {
       </g>
       <g clipPath="url(#brand-eye-clip)">
         <g ref={pupil} className="brand-pupil">
+          <circle className="brand-iris" cx="12" cy="11" r="4.2" />
           <path d="M12 8a3 3 0 1 0 0 6a3 3 0 1 0 0-6Z" fill="currentColor" />
         </g>
       </g>

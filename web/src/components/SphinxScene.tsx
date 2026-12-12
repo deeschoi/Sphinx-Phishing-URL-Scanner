@@ -42,7 +42,7 @@ export function SphinxScene() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
     const accent =
-      getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#d4a94a";
+      getComputedStyle(document.documentElement).getPropertyValue("--sand").trim() || "#d6c29e";
     const scene = new Scene();
     const camera = new PerspectiveCamera(30, 1, 0.1, 100);
     const pivot = new Group();
@@ -100,7 +100,7 @@ export function SphinxScene() {
       (gltf) => {
         if (disposed) return;
         const fill = new MeshBasicMaterial({
-          color: "#0a0a0b",
+          color: "#0a0c11",
           polygonOffset: true,
           polygonOffsetFactor: 1,
           polygonOffsetUnits: 1,
