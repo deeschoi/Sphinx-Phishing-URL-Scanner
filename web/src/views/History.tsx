@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchScans } from "../api";
 import { EmptyState, StatusMessage } from "../components/EmptyState";
+import emptyHistoryArt from "../assets/art/empty-history.svg";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { formatDuration, formatProbability, formatTimestamp, yesNo } from "../format";
 import type { ScanRecord } from "../types";
@@ -60,7 +61,7 @@ export function History() {
       {error ? <StatusMessage message={error} error /> : null}
       {loading ? <StatusMessage message="Loading scan history…" /> : null}
       {!loading && !error && scans.length === 0 ? (
-        <EmptyState title="No scans yet">
+        <EmptyState title="No scans yet" art={emptyHistoryArt}>
           Ask Sphinx to score a URL. Each result is logged here automatically.
         </EmptyState>
       ) : null}

@@ -9,6 +9,7 @@ import {
   rateLimitWaitMs,
 } from "../api";
 import { EmptyState, StatusMessage } from "../components/EmptyState";
+import emptyHistoryArt from "../assets/art/empty-history.svg";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { downloadJson, downloadText } from "../export";
 import { formatProbability } from "../format";
@@ -138,7 +139,7 @@ export function Batch() {
       {error ? <StatusMessage message={error} error /> : null}
       {busy && !batch ? <StatusMessage message="Queued…" /> : null}
       {batch && jobs.length === 0 ? (
-        <EmptyState title="No jobs in this batch">Paste URLs above and scan.</EmptyState>
+        <EmptyState title="No jobs in this batch" art={emptyHistoryArt}>Paste URLs above and scan.</EmptyState>
       ) : null}
       {jobs.length > 0 ? (
         <div className="table-wrap">

@@ -153,6 +153,17 @@ describe("EmptyState", () => {
     render(<EmptyState title="Nothing here">Try again later.</EmptyState>);
     expect(screen.getByText("Nothing here")).toBeInTheDocument();
   });
+
+  it("renders decorative art when given", () => {
+    render(
+      <EmptyState title="Nothing here" art="/x.svg">
+        Try again later.
+      </EmptyState>,
+    );
+    const img = screen.getByRole("presentation");
+    expect(img).toHaveAttribute("src", "/x.svg");
+    expect(img).toHaveAttribute("alt", "");
+  });
 });
 
 describe("Layout", () => {
