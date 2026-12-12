@@ -13,6 +13,9 @@ const Batch = lazy(() =>
 const Stats = lazy(() =>
   import("./views/Stats").then((module) => ({ default: module.Stats })),
 );
+const About = lazy(() =>
+  import("./views/About").then((module) => ({ default: module.About })),
+);
 const FindingsView = lazy(() =>
   import("./views/Findings").then((module) => ({ default: module.FindingsView })),
 );
@@ -28,6 +31,7 @@ export default function App() {
             <Route path="/history" element={<History />} />
             <Route path="/stats" element={<Stats />} />
             <Route path="/findings" element={<FindingsView />} />
+            <Route path="/about" element={<About />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

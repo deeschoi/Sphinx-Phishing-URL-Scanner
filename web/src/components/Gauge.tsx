@@ -1,20 +1,79 @@
+import { useEffect, useState } from "react";
 import { formatProbability } from "../format";
-import { GAUGE_CIRCUMFERENCE, gaugeColour } from "../verdict";
+import { prefersStillness } from "../motion";
+import { BLOCK_P, GAUGE_CIRCUMFERENCE, WARN_P, gaugeColour } from "../verdict";
+
+const COUNT_MS = 1200;
+
+const ZONES = [
+  { cls: "is-safe", from: 0, to: WARN_P },
+  { cls: "is-warn", from: WARN_P, to: BLOCK_P },
+  { cls: "is-danger", from: BLOCK_P, to: 1 },
+];
+
+/** Counts from 0 to target. jsdom (no matchMedia) and reduced motion get the end value. */
+function useCountUp(target: number, enabled: boolean) {
+  const [value, setValue] = useState(enabled ? 0 : target);
+  useEffect(() => {
+    if (!enabled || prefersStillness()) {
+      setValue(target);
+      return;
+    }
+    const start = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / COUNT_MS);
+      setValue(target * (1 - (1 - t) ** 3));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, enabled]);
+  return value;
+}
 
 export function Gauge({
   probability,
   verdict,
   urlOnly,
+  animate = false,
 }: {
   probability: number;
   verdict: string;
   urlOnly: boolean;
+  /** Fill the arc and count the number up on mount. */
+  animate?: boolean;
 }) {
+  const shown = useCountUp(probability, animate);
   const offset = GAUGE_CIRCUMFERENCE * (1 - probability);
   return (
-    <div className="gauge">
+    <div className={animate ? "gauge is-animated" : "gauge"}>
       <svg viewBox="0 0 120 120" className="gauge-svg" aria-hidden="true">
+        <circle className="gauge-halo" cx="60" cy="60" r="57" />
         <circle className="gauge-track" cx="60" cy="60" r="52" />
+        {ZONES.map((z) => (
+          <circle
+            key={z.cls}
+            className={`gauge-zone ${z.cls}`}
+            cx="60"
+            cy="60"
+            r="52"
+            strokeDasharray={`${GAUGE_CIRCUMFERENCE * (z.to - z.from)} ${GAUGE_CIRCUMFERENCE}`}
+            strokeDashoffset={-GAUGE_CIRCUMFERENCE * z.from}
+          />
+        ))}
+        {[WARN_P, BLOCK_P].map((p) => (
+          // The svg is already rotated -90deg, so p*360deg from 3 o'clock lands on the arc.
+          <line
+            key={p}
+            className="gauge-tick"
+            x1="60"
+            y1="5"
+            x2="60"
+            y2="11"
+            transform={`rotate(${p * 360 + 90} 60 60)`}
+          />
+        ))}
         <circle
           className="gauge-arc"
           cx="60"
@@ -24,7 +83,7 @@ export function Gauge({
         />
       </svg>
       <div className="gauge-label">
-        <strong>{formatProbability(probability)}</strong>
+        <strong>{formatProbability(shown)}</strong>
         <span>
           {urlOnly ? (
             <>
