@@ -1,8 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { Scanner } from "./views/Scanner";
 import type { ScanResult } from "./types";
+
+// The idle primer shows example badges too; only the result card's badge counts.
+const RESULT_BADGE = { selector: ".verdict-card .badge" };
 
 function jsonResponse(body: unknown, status = 200): Promise<Response> {
   return Promise.resolve({
@@ -161,11 +164,48 @@ describe("Scanner", () => {
     await user.type(screen.getByLabelText("URL to scan"), "https://example.com");
     await user.click(screen.getByRole("button", { name: "Scan" }));
 
-    expect(await screen.findByText("legitimate")).toBeInTheDocument();
+    expect(await screen.findByText("legitimate", RESULT_BADGE)).toBeInTheDocument();
     expect(screen.queryByText("What Sphinx looks at")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Paste a URL. Sphinx will score it." }),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows the URL under a scanline while the scan runs, then clears it", async () => {
+    let answer: (r: Response) => void = () => {};
+    stubScanApi(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const user = userEvent.setup();
+    const { container } = renderScanner();
+
+    await user.type(screen.getByLabelText("URL to scan"), "https://example.com");
+    await user.click(screen.getByRole("button", { name: "Scan" }));
+
+    expect(container.querySelector(".scan-target")).toHaveTextContent("https://example.com");
+    expect(screen.getByText("Fetching the page and scoring it…")).toBeInTheDocument();
+
+    answer(await jsonResponse(scanResult()));
+    expect(await screen.findByText("legitimate", RESULT_BADGE)).toBeInTheDocument();
+    expect(container.querySelector(".scan-progress")).toBeNull();
+  });
+
+  it("types an example chip's URL into the box before scanning it", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const spy = stubScanApi(scanResult());
+    renderScanner();
+    const input = screen.getByLabelText("URL to scan") as HTMLInputElement;
+
+    fireEvent.click(screen.getByRole("button", { name: "wikipedia.org" }));
+    act(() => vi.advanceTimersByTime(100));
+    expect(input.value.length).toBeGreaterThan(0);
+    expect("https://www.wikipedia.org".startsWith(input.value)).toBe(true);
+    expect(spy.mock.calls.some(([u, i]) => isScanPost(u, i))).toBe(false);
+
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(input.value).toBe("https://www.wikipedia.org");
+    expect(spy.mock.calls.filter(([u, i]) => isScanPost(u, i))).toHaveLength(1);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it("renders a verdict, its rationale, and the live-sample metrics", async () => {
@@ -176,7 +216,7 @@ describe("Scanner", () => {
     await user.type(screen.getByLabelText("URL to scan"), "https://example.com");
     await user.click(screen.getByRole("button", { name: "Scan" }));
 
-    expect(await screen.findByText("legitimate")).toBeInTheDocument();
+    expect(await screen.findByText("legitimate", RESULT_BADGE)).toBeInTheDocument();
     expect(screen.getByText(/pulled the score toward safe/)).toBeInTheDocument();
     // Both accuracy figures are on screen, and each says what it measured.
     expect(screen.getByText("100.0%")).toBeInTheDocument(); // held-out, rounded
@@ -214,7 +254,7 @@ describe("Scanner", () => {
     const input = screen.getByLabelText("URL to scan");
     await user.type(input, "https://example.com");
     await user.click(screen.getByRole("button", { name: "Scan" }));
-    expect(await screen.findByText("legitimate")).toBeInTheDocument();
+    expect(await screen.findByText("legitimate", RESULT_BADGE)).toBeInTheDocument();
 
     await user.clear(input);
     await user.type(input, "https://broken.example");
@@ -222,7 +262,7 @@ describe("Scanner", () => {
 
     expect(await screen.findByText("Scan failed: ConnectionError")).toBeInTheDocument();
     // The verdict the user was reading is still there.
-    expect(screen.getByText("legitimate")).toBeInTheDocument();
+    expect(screen.getByText("legitimate", RESULT_BADGE)).toBeInTheDocument();
   });
 
   it("withholds a rating for an unreachable host but still shows the URL chip", async () => {
@@ -291,7 +331,7 @@ describe("Scanner", () => {
     const badge = await screen.findByText("unreachable", { selector: ".badge" });
     expect(badge).toBeInTheDocument();
     expect(screen.queryByText(/URL pattern:/)).not.toBeInTheDocument();
-    expect(screen.queryByText("legitimate")).not.toBeInTheDocument();
+    expect(screen.queryByText("legitimate", RESULT_BADGE)).not.toBeInTheDocument();
   });
 
   it("labels an offline scan instead of printing the raw verdict", async () => {
@@ -377,7 +417,7 @@ describe("Scanner", () => {
     const spy = stubScanApi(scanResult({ url: "https://preset.example" }));
     renderScanner("/?url=https%3A%2F%2Fpreset.example");
 
-    expect(await screen.findByText("legitimate")).toBeInTheDocument();
+    expect(await screen.findByText("legitimate", RESULT_BADGE)).toBeInTheDocument();
     await waitFor(() =>
       expect(
         spy.mock.calls.some(([input, init]) => isScanPost(input, init)),
@@ -389,7 +429,7 @@ describe("Scanner", () => {
     const spy = stubScanApi(scanResult({ url: "https://stored.example", scan_id: "9" }));
     renderScanner("/?scan=9");
 
-    expect(await screen.findByText("legitimate")).toBeInTheDocument();
+    expect(await screen.findByText("legitimate", RESULT_BADGE)).toBeInTheDocument();
     expect(
       spy.mock.calls.some(([input]) => String(input).includes("/api/scans/9")),
     ).toBe(true);
@@ -417,7 +457,7 @@ describe("Scanner", () => {
       json: () => Promise.resolve(scanResult()),
     } as Response);
 
-    expect(await screen.findByText("legitimate")).toBeInTheDocument();
+    expect(await screen.findByText("legitimate", RESULT_BADGE)).toBeInTheDocument();
     const postCalls = spy.mock.calls.filter(([input, init]) => isScanPost(input, init));
     expect(postCalls).toHaveLength(1);
   });

@@ -1,14 +1,23 @@
-import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { fetchScan, scanUrl, warmScanner } from "../api";
 import { Analyst } from "../components/Analyst";
 import { Gauge } from "../components/Gauge";
+import { Lottie } from "../components/Lottie";
 import { StatusMessage } from "../components/EmptyState";
+import { ScannerPrimer } from "../components/Primer";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { downloadJson } from "../export";
+import { prefersStillness } from "../motion";
 import { fixed, formatProbability, pct, yesNo } from "../format";
-import { WITHHELD_VERDICTS, urlPatternClass, urlPatternLabel } from "../verdict";
+import { WITHHELD_VERDICTS, gaugeColour, urlPatternClass, urlPatternLabel } from "../verdict";
 import type { ScanResult, Signal } from "../types";
+import scanSweep from "../assets/lottie/scan-sweep.json";
+import verdictSeal from "../assets/lottie/verdict-seal.json";
+import unreachableArt from "../assets/art/unreachable.svg";
+
+// three.js stays out of the Scanner chunk; it loads after first paint.
+const SphinxScene = lazy(() => import("../components/SphinxScene"));
 
 const EXAMPLES = [
   { url: "https://www.wikipedia.org", label: "wikipedia.org" },
@@ -30,9 +39,12 @@ export function Scanner() {
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ScanResult | null>(null);
+  // The URL being scanned right now; null when idle or loading a stored scan.
+  const [scanning, setScanning] = useState<string | null>(null);
   // Guards against out-of-order responses: only the newest scan may write.
   const requestId = useRef(0);
   const autoScanned = useRef<string | null>(null);
+  const typingTimer = useRef<number | undefined>(undefined);
 
   async function runScan(target: string) {
     const trimmed = target.trim();
@@ -41,6 +53,7 @@ export function Scanner() {
     if (!trimmed || busy) return;
     const id = ++requestId.current;
     setBusy(true);
+    setScanning(trimmed);
     setError(false);
     setStatus("Fetching the page and scoring it…");
     try {
@@ -58,13 +71,17 @@ export function Scanner() {
       // The previous result is deliberately left on screen. Clearing it meant a
       // transient network error wiped the verdict the user was still reading.
     } finally {
-      if (id === requestId.current) setBusy(false);
+      if (id === requestId.current) {
+        setBusy(false);
+        setScanning(null);
+      }
     }
   }
 
   async function hydrateScan(scanId: string) {
     const id = ++requestId.current;
     setBusy(true);
+    setScanning(null);
     setError(false);
     setStatus("Loading stored scan…");
     try {
@@ -85,7 +102,29 @@ export function Scanner() {
   // Load the model while the visitor is still typing a URL.
   useEffect(() => {
     warmScanner();
+    return () => window.clearInterval(typingTimer.current);
   }, []);
+
+  /** Example chips type their URL into the box (~0.6s), then scan it. */
+  function typeThenScan(target: string) {
+    if (busy) return;
+    window.clearInterval(typingTimer.current);
+    if (prefersStillness()) {
+      setUrl(target);
+      void runScan(target);
+      return;
+    }
+    const step = Math.max(1, Math.ceil(target.length / 24));
+    let typed = 0;
+    typingTimer.current = window.setInterval(() => {
+      typed = Math.min(target.length, typed + step);
+      setUrl(target.slice(0, typed));
+      if (typed === target.length) {
+        window.clearInterval(typingTimer.current);
+        void runScan(target);
+      }
+    }, 25);
+  }
 
   // History deep-links here with ?scan=<id> to rehydrate, or ?url= to rescan.
   useEffect(() => {
@@ -121,11 +160,15 @@ export function Scanner() {
   return (
     <div className={result ? "scanner-active" : "scanner-idle"}>
       <div className="scan-stage">
+        {result ? null : <AmbientUrls />}
         <section className="scan-hero" aria-label="Scan a URL">
           {result ? (
             <p className="hero-kicker">Scan another URL</p>
           ) : (
             <>
+              <Suspense fallback={null}>
+                <SphinxScene />
+              </Suspense>
               <p className="hero-kicker">Live phishing scanner</p>
               <h2 className="hero-title">Paste a URL. Sphinx will score it.</h2>
               <p className="hero-lede">
@@ -156,10 +199,7 @@ export function Scanner() {
                 type="button"
                 className="chip"
                 disabled={busy}
-                onClick={() => {
-                  setUrl(example.url);
-                  void runScan(example.url);
-                }}
+                onClick={() => typeThenScan(example.url)}
               >
                 {example.label}
               </button>
@@ -167,10 +207,90 @@ export function Scanner() {
           </p>
         </section>
         <div aria-live="polite" aria-atomic="true">
-          {status ? <StatusMessage message={status} error={error} /> : null}
+          {scanning ? (
+            <ScanProgress key={scanning} url={scanning} status={status ?? ""} />
+          ) : status ? (
+            <StatusMessage message={status} error={error} />
+          ) : null}
         </div>
       </div>
-      {result ? <ScanResultView result={result} /> : <ScannerPrimer />}
+      {/* Keyed so a new result remounts and replays its entrance. */}
+      {result ? (
+        <ScanResultView key={result.scan_id ?? result.final_url} result={result} />
+      ) : (
+        <ScannerPrimer />
+      )}
+    </div>
+  );
+}
+
+// Made-up decoration, not scans: drifting behind the idle hero. Each has a
+// fixed spot so nothing lands behind the headline (the centre is also masked).
+const AMBIENT = [
+  { url: "https://docs.example.org/guide/install", safe: true, x: 4, y: 10 },
+  { url: "http://secure-login.acc0unt-verify.net/session", safe: false, x: 58, y: 6 },
+  { url: "https://shop.example.com/cart?id=4417", safe: true, x: 70, y: 24 },
+  { url: "http://192.0.2.14/wallet/restore.php", safe: false, x: 2, y: 34 },
+  { url: "https://news.example.net/2026/12/briefing", safe: true, x: 74, y: 48 },
+  { url: "http://bank-alerts.support/verify-identity", safe: false, x: 6, y: 62 },
+  { url: "https://mail.example.org/inbox", safe: true, x: 66, y: 72 },
+  { url: "http://login-0ffice.example.co/auth/reset", safe: false, x: 18, y: 86 },
+  { url: "https://status.example.dev/incidents", safe: true, x: 48, y: 92 },
+];
+
+function AmbientUrls() {
+  return (
+    <div className="ambient" aria-hidden="true">
+      {AMBIENT.map((item, i) => (
+        <span
+          key={item.url}
+          className={item.safe ? "ambient-url is-safe" : "ambient-url is-flagged"}
+          style={
+            {
+              left: `${item.x}%`,
+              top: `${item.y}%`,
+              "--dur": `${11 + (i % 4) * 2}s`,
+              "--delay": `${-i * 1.7}s`,
+              "--dx": `${i % 2 ? 28 : -28}px`,
+            } as CSSProperties
+          }
+        >
+          {item.url}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+const SCAN_STEPS = ["Resolving host", "Fetching page", "Extracting signals", "Scoring"];
+// shortcut: steps advance on a timer because /scan answers in one response;
+// drive them from server events if the scan route ever streams progress.
+const STEP_MS = 900;
+
+function ScanProgress({ url, status }: { url: string; status: string }) {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(
+      () => setStep((s) => Math.min(s + 1, SCAN_STEPS.length - 1)),
+      STEP_MS,
+    );
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="scan-progress">
+      <div className="scan-target">{url}</div>
+      <Lottie data={scanSweep} loop className="scan-sweep" />
+      <ol className="scan-steps" aria-hidden="true">
+        {SCAN_STEPS.map((label, i) => (
+          <li
+            key={label}
+            className={i < step ? "is-done" : i === step ? "is-active" : undefined}
+          >
+            {label}
+          </li>
+        ))}
+      </ol>
+      <p className="sr-only">{status}</p>
     </div>
   );
 }
@@ -188,9 +308,13 @@ function ScanResultView({ result }: { result: ScanResult }) {
   const redirected = result.final_url !== result.url;
 
   return (
-    <article className="result">
+    <article
+      className="result"
+      style={{ "--verdict": gaugeColour(result.verdict) } as CSSProperties}
+    >
       <div className="verdict-card">
         <div className="verdict-main">
+          <Lottie data={verdictSeal} className="verdict-seal" />
           <VerdictBadge verdict={result.verdict} />
           {patternRisk ? (
             <span
@@ -213,7 +337,11 @@ function ScanResultView({ result }: { result: ScanResult }) {
           ) : null}
           <p className="rationale">{result.rationale}</p>
         </div>
+        {result.verdict === "unreachable" ? (
+          <img className="verdict-art" src={unreachableArt} alt="" />
+        ) : null}
         <Gauge
+          animate
           probability={result.probability}
           verdict={result.verdict}
           urlOnly={result.url_only}
@@ -415,63 +543,5 @@ function SignalList({ signals }: { signals: Signal[] }) {
         );
       })}
     </ul>
-  );
-}
-
-function ScannerPrimer() {
-  return (
-    <div className="primer">
-      <div className="primer-split">
-        <section className="primer-card">
-          <h3>What Sphinx looks at</h3>
-          <p className="section-sub">
-            Private and local addresses are refused before any request is made.
-          </p>
-          <ul className="primer-list">
-            <li>Host and path shape, including IP-looking hosts and odd tokens</li>
-            <li>Whether the page arrived over HTTPS, and how many redirects ran</li>
-            <li>Page composition: external links, forms, and HTML structure</li>
-            <li>Reachability: a host that does not resolve is not rated live</li>
-          </ul>
-        </section>
-        <section className="primer-card">
-          <h3>What you get back</h3>
-          <p className="section-sub">
-            Optional analyst chat can walk through the same evidence if you paste
-            a Groq key.
-          </p>
-          <ul className="primer-list">
-            <li>A verdict and a phishing probability for the landing page</li>
-            <li>Per-signal SHAP bars so you can see what moved the score</li>
-            <li>Coverage: DNS, fetch, status, HTTPS, and features used</li>
-            <li>Both estimators when the page model and the URL-string model disagree</li>
-          </ul>
-        </section>
-      </div>
-
-      <h3 className="section-title">Verdicts Sphinx can return</h3>
-      <p className="section-sub">
-        Live-site ratings need a page that actually loaded. An unreachable host
-        is reported as such, not guessed safe.
-      </p>
-      <div className="primer-verdicts">
-        <article className="primer-verdict">
-          <span className="badge is-phishing">phishing</span>
-          <p>High confidence the page is malicious. Treat the link as hostile.</p>
-        </article>
-        <article className="primer-verdict">
-          <span className="badge is-suspicious">suspicious</span>
-          <p>Elevated risk. The score cleared the warn threshold but not a block.</p>
-        </article>
-        <article className="primer-verdict">
-          <span className="badge is-safe">probably safe</span>
-          <p>Low score on a live page. Still not a guarantee the site is honest.</p>
-        </article>
-        <article className="primer-verdict">
-          <span className="badge is-unknown">unreachable</span>
-          <p>The host did not resolve. Sphinx withholds a live-site rating.</p>
-        </article>
-      </div>
-    </div>
   );
 }

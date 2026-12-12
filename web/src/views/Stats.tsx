@@ -12,11 +12,16 @@ import {
 } from "recharts";
 import { fetchStats } from "../api";
 import { EmptyState, StatusMessage } from "../components/EmptyState";
+import emptyStatsArt from "../assets/art/empty-stats.svg";
+import emptySeriesArt from "../assets/art/empty-series.svg";
 import { formatProbability, pct } from "../format";
+import { useInView } from "../motion";
 import type { ScanStats } from "../types";
 import { badgeClass, VERDICT_ORDER, verdictLabel } from "../verdict";
 
 const DAY_OPTIONS = [7, 30, 90] as const;
+
+type ChartRow = NonNullable<ScanStats["daily"]>[number] & { meanPct: number };
 
 export function Stats() {
   const [days, setDays] = useState<(typeof DAY_OPTIONS)[number]>(30);
@@ -87,7 +92,7 @@ export function Stats() {
       {error ? <StatusMessage message={error} error /> : null}
       {loading ? <StatusMessage message="Loading stats…" /> : null}
       {!loading && stats && stats.total_scans === 0 ? (
-        <EmptyState title="No telemetry yet">
+        <EmptyState title="No telemetry yet" art={emptyStatsArt}>
           Scan a few URLs first. This view is empty until the API has something to
           aggregate.
         </EmptyState>
@@ -155,69 +160,7 @@ export function Stats() {
             </div>
           </section>
 
-          <div className="chart-card">
-            <h3>Score drift</h3>
-            <p>
-              Daily volume (bars) and mean live-site phishing probability (line) over the
-              last {days} days.
-            </p>
-            {chartData.length === 0 ? (
-              <EmptyState title="No daily series yet">
-                Stats will appear here after the first scan lands on a calendar day.
-              </EmptyState>
-            ) : (
-              <div style={{ width: "100%", height: 280 }}>
-                <ResponsiveContainer>
-                  <ComposedChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                    <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" />
-                    <XAxis dataKey="date" stroke="var(--muted)" tick={{ fontSize: 12 }} />
-                    <YAxis
-                      yAxisId="left"
-                      stroke="var(--muted)"
-                      tick={{ fontSize: 12 }}
-                      allowDecimals={false}
-                    />
-                    <YAxis
-                      yAxisId="right"
-                      orientation="right"
-                      stroke="var(--muted)"
-                      tick={{ fontSize: 12 }}
-                      domain={[0, 100]}
-                      tickFormatter={(value: number) => `${value}%`}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        background: "var(--surface-raised)",
-                        border: "1px solid var(--line)",
-                        borderRadius: 4,
-                        color: "var(--text)",
-                      }}
-                      labelStyle={{ color: "var(--muted)" }}
-                      itemStyle={{ color: "var(--text)" }}
-                      formatter={(value, name) => {
-                        if (name === "meanPct") {
-                          return [formatProbability(Number(value) / 100), "Mean probability"];
-                        }
-                        return [value, "Scans"];
-                      }}
-                    />
-                    <Legend
-                      formatter={(value) => (value === "meanPct" ? "Mean probability" : "Scans")}
-                    />
-                    <Bar yAxisId="left" dataKey="scans" fill="var(--accent)" radius={0} />
-                    <Line
-                      yAxisId="right"
-                      type="monotone"
-                      dataKey="meanPct"
-                      stroke="var(--warn)"
-                      strokeWidth={2}
-                      dot={{ r: 3 }}
-                    />
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
+          <DriftChart data={chartData} days={days} />
         </>
       ) : null}
     </>
@@ -244,4 +187,78 @@ function orderedVerdicts(verdicts: Record<string, number>) {
     }
   }
   return rows;
+}
+
+function DriftChart({ data, days }: { data: ChartRow[]; days: number }) {
+  const [ref, seen] = useInView<HTMLDivElement>();
+  return (
+    <div className="chart-card" ref={ref}>
+      <h3>Score drift</h3>
+      <p>
+        Daily volume (bars) and mean live-site phishing probability (line) over the
+        last {days} days.
+      </p>
+      {data.length === 0 ? (
+        <EmptyState title="No daily series yet" art={emptySeriesArt}>
+          Stats will appear here after the first scan lands on a calendar day.
+        </EmptyState>
+      ) : (
+        <div style={{ width: "100%", height: 280 }}>
+          {/* Mounted on first view so Recharts' draw-in plays where it can be seen. */}
+          {seen ? (
+            <ResponsiveContainer>
+              <ComposedChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" />
+                <XAxis dataKey="date" stroke="var(--muted)" tick={{ fontSize: 12 }} />
+                <YAxis
+                  yAxisId="left"
+                  stroke="var(--muted)"
+                  tick={{ fontSize: 12 }}
+                  allowDecimals={false}
+                />
+                <YAxis
+                  yAxisId="right"
+                  orientation="right"
+                  stroke="var(--muted)"
+                  tick={{ fontSize: 12 }}
+                  domain={[0, 100]}
+                  tickFormatter={(value: number) => `${value}%`}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: "var(--surface-raised)",
+                    border: "1px solid var(--line)",
+                    borderRadius: 4,
+                    color: "var(--text)",
+                  }}
+                  labelStyle={{ color: "var(--muted)" }}
+                  itemStyle={{ color: "var(--text)" }}
+                  formatter={(value, name) => {
+                    if (name === "meanPct") {
+                      return [formatProbability(Number(value) / 100), "Mean probability"];
+                    }
+                    return [value, "Scans"];
+                  }}
+                />
+                <Legend
+                  formatter={(value) => (value === "meanPct" ? "Mean probability" : "Scans")}
+                />
+                <Bar yAxisId="left" dataKey="scans" fill="var(--accent)" radius={0} />
+                <Line
+                  yAxisId="right"
+                  type="monotone"
+                  dataKey="meanPct"
+                  stroke="var(--warn)"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  animationBegin={300}
+                  animationDuration={1200}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
 }
