@@ -87,7 +87,8 @@ export function SphinxScene() {
             onScreen ? schedule() : pause();
           })
         : null;
-    io?.observe(wrap);
+    // The scene is pinned, so watch the stage it is clipped to, not the scene itself.
+    io?.observe(wrap.closest(".scan-stage") ?? wrap);
     const onVis = () => (document.hidden ? pause() : schedule());
     document.addEventListener("visibilitychange", onVis);
 

@@ -454,10 +454,19 @@ body:has(.scan-progress) .brand-pupil path { transform: scaleX(.4); }
 }
 /* ---------- ambient URLs behind the idle hero ---------- */
 
-.scanner-idle .scan-stage { position: relative; isolation: isolate; }
+/* The URLs stay pinned to the viewport while the hero scrolls away; the clip
+   ends them at the primer's top border, so that section slides up over them. */
+.scanner-idle .scan-stage {
+  position: relative;
+  isolation: isolate;
+  clip-path: inset(0 -100vw calc(-1 * var(--s8)));
+}
 .ambient {
-  position: absolute;
-  inset: 0;
+  position: fixed;
+  top: var(--header-h);
+  left: 0;
+  right: 0;
+  height: calc(100dvh - var(--header-h));
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
@@ -1094,16 +1103,18 @@ tr:last-child td { border-bottom: 0; }
 }
 
 /* 3D sphinx: a still line drawing until the WebGL scene has drawn a frame. */
-/* Out of the flow, so the scan bar stays at the optical centre. It sits
-   behind the hero text (z-index -1 inside the isolated stage), dimmed so the
-   text stays readable over it. */
+/* Pinned with the ambient URLs: it stays put while the hero scrolls away and
+   is clipped at the primer's border like them. Sits behind the hero text,
+   dimmed so the text stays readable over it. */
 .sphinx-scene {
-  position: absolute;
-  bottom: -30px;
+  position: fixed;
+  /* A little above the middle of the space under the header, behind the headline. */
+  top: calc(var(--header-h) + (100dvh - var(--header-h)) / 2 - 40px);
   left: 0;
   z-index: -1;
   width: 100%;
   height: 440px;
+  transform: translateY(-50%);
   opacity: .55;
   overflow: hidden;
   pointer-events: none;
@@ -1115,7 +1126,7 @@ tr:last-child td { border-bottom: 0; }
 .sphinx-scene.is-live .sphinx-canvas { opacity: 1; }
 .sphinx-scene.is-live .sphinx-still { visibility: hidden; }
 /* Short windows: shrink it, then drop it. */
-@media (max-height: 820px), (max-width: 720px) { .sphinx-scene { height: 300px; bottom: -10px; } }
+@media (max-height: 820px), (max-width: 720px) { .sphinx-scene { height: 300px; } }
 @media (max-height: 640px) { .sphinx-scene { display: none; } }
 
 .about { display: grid; gap: var(--s7); }
