@@ -1,27 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Box3,
-  BufferGeometry,
+  CylinderGeometry,
   EdgesGeometry,
   Group,
   LineBasicMaterial,
   LineSegments,
-  Material,
   Mesh,
   MeshBasicMaterial,
   PerspectiveCamera,
   Scene,
-  Vector3,
+  SRGBColorSpace,
+  TextureLoader,
   WebGLRenderer,
 } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { prefersStillness } from "../motion";
-import stillUrl from "../assets/art/sphinx-still.svg";
+import coinUrl from "../assets/art/sphinx-coin.svg";
 
-const MODEL_URL = "/models/sphinx.glb";
-const IDLE_SPEED = (Math.PI * 2) / 40; // rad/s, one turn per 40s
+const IDLE_SPEED = (Math.PI * 2) / 14; // rad/s, one turn per 14s
 
-/** Slow-turning wireframe sphinx above the Scanner headline. */
+/** Slow-turning coin with a sphinx on its face behind the scan bar. */
 export function SphinxScene() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -41,7 +38,7 @@ export function SphinxScene() {
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
-    const accent =
+    const rim =
       getComputedStyle(document.documentElement).getPropertyValue("--sand").trim() || "#d6c29e";
     const scene = new Scene();
     const camera = new PerspectiveCamera(30, 1, 0.1, 100);
@@ -52,8 +49,7 @@ export function SphinxScene() {
     let raf = 0;
     let disposed = false;
     let onScreen = true;
-    // Start three-quarter on: head-on, the low-poly sphinx reads as a block.
-    let yaw = -0.8;
+    let yaw = -0.5;
     let last = 0;
 
     const resize = () => {
@@ -95,51 +91,33 @@ export function SphinxScene() {
     const onVis = () => (document.hidden ? pause() : schedule());
     document.addEventListener("visibilitychange", onVis);
 
-    new GLTFLoader().load(
-      MODEL_URL,
-      (gltf) => {
+    new TextureLoader().load(
+      coinUrl,
+      (tex) => {
         if (disposed) return;
+        tex.colorSpace = SRGBColorSpace;
+        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        tex.center.set(0.5, 0.5);
+        tex.rotation = Math.PI / 2; // cylinder cap UVs are turned a quarter from the drawing
+        const face = new MeshBasicMaterial({ map: tex, transparent: true });
+        // Wireframe rim, like the old low-poly model: dark fill plus faint sand edges.
         const fill = new MeshBasicMaterial({
           color: "#0a0c11",
+          transparent: true,
+          opacity: 0.35,
           polygonOffset: true,
           polygonOffsetFactor: 1,
           polygonOffsetUnits: 1,
         });
-        const lineMat = new LineBasicMaterial({
-          color: accent,
-          transparent: true,
-          opacity: 0.35,
-        });
-        disposables.push(fill, lineMat);
-        gltf.scene.updateMatrixWorld(true);
-        const meshes: Mesh[] = [];
-        gltf.scene.traverse((o) => (o as Mesh).isMesh && meshes.push(o as Mesh));
-        for (const m of meshes) {
-          const fillMesh = new Mesh(m.geometry, fill);
-          const edges = new EdgesGeometry(m.geometry as BufferGeometry, 20);
-          const lines = new LineSegments(edges, lineMat);
-          for (const o of [fillMesh, lines]) {
-            o.applyMatrix4(m.matrixWorld);
-            pivot.add(o);
-          }
-          disposables.push(m.geometry, edges);
-          (Array.isArray(m.material) ? m.material : [m.material]).forEach((x: Material) =>
-            disposables.push(x),
-          );
-        }
-        // Frame the whole model, with a slight downward look.
-        const box = new Box3().setFromObject(pivot);
-        const size = box.getSize(new Vector3());
-        const centre = box.getCenter(new Vector3());
-        pivot.position.set(-centre.x, -centre.y, -centre.z);
-        const r = Math.max(size.x, size.y, size.z) * 0.6;
-        const dist = r / Math.tan((camera.fov * Math.PI) / 360);
-        camera.position.set(0, dist * 0.35, dist);
+        const lineMat = new LineBasicMaterial({ color: rim, transparent: true, opacity: 0.4 });
+        const geo = new CylinderGeometry(1, 1, 0.1, 64);
+        geo.rotateX(Math.PI / 2); // cap normals from +/-Y to +/-Z: face looks at the camera
+        const edges = new EdgesGeometry(geo, 1);
+        // Cylinder material order: side, top cap, bottom cap.
+        pivot.add(new Mesh(geo, [fill, face, face]), new LineSegments(edges, lineMat));
+        disposables.push(tex, face, fill, lineMat, geo, edges);
+        camera.position.set(0, 0.2, 4.6);
         camera.lookAt(0, 0, 0);
-        const holder = new Group();
-        scene.remove(pivot);
-        holder.add(pivot);
-        scene.add(holder);
         resize();
         renderer.render(scene, camera);
         setLive(true);
@@ -167,7 +145,7 @@ export function SphinxScene() {
       className={`sphinx-scene${live ? " is-live" : ""}`}
       aria-hidden="true"
     >
-      <img src={stillUrl} alt="" className="sphinx-still" />
+      <img src={coinUrl} alt="" className="sphinx-still" />
       <canvas ref={canvasRef} className="sphinx-canvas" />
     </div>
   );
