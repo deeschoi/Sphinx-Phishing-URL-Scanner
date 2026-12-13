@@ -49,7 +49,7 @@ export function SphinxScene() {
     let raf = 0;
     let disposed = false;
     let onScreen = true;
-    let yaw = -0.5;
+    let yaw = 0.5;
     let last = 0;
 
     const resize = () => {
@@ -66,7 +66,7 @@ export function SphinxScene() {
       raf = 0;
       const dt = Math.min((t - (last || t)) / 1000, 0.1);
       last = t;
-      yaw += IDLE_SPEED * dt;
+      yaw -= IDLE_SPEED * dt; // right edge swings toward the viewer
       pivot.rotation.set(0, yaw, 0);
       renderer.render(scene, camera);
       schedule();
@@ -100,6 +100,10 @@ export function SphinxScene() {
         tex.center.set(0.5, 0.5);
         tex.rotation = Math.PI / 2; // cylinder cap UVs are turned a quarter from the drawing
         const face = new MeshBasicMaterial({ map: tex, transparent: true });
+        // The reverse is the obverse mirrored, so the sphinx faces the other way.
+        const backTex = tex.clone();
+        backTex.repeat.set(-1, 1);
+        const back = new MeshBasicMaterial({ map: backTex, transparent: true });
         // Wireframe rim, like the old low-poly model: dark fill plus faint sand edges.
         const fill = new MeshBasicMaterial({
           color: "#0a0c11",
@@ -114,8 +118,8 @@ export function SphinxScene() {
         geo.rotateX(Math.PI / 2); // cap normals from +/-Y to +/-Z: face looks at the camera
         const edges = new EdgesGeometry(geo, 1);
         // Cylinder material order: side, top cap, bottom cap.
-        pivot.add(new Mesh(geo, [fill, face, face]), new LineSegments(edges, lineMat));
-        disposables.push(tex, face, fill, lineMat, geo, edges);
+        pivot.add(new Mesh(geo, [fill, face, back]), new LineSegments(edges, lineMat));
+        disposables.push(tex, backTex, back, face, fill, lineMat, geo, edges);
         camera.position.set(0, 0.2, 4.6);
         camera.lookAt(0, 0, 0);
         resize();
