@@ -1,6 +1,6 @@
 # How a scan is extracted
 
-Sphinx is not a blocklist lookup. It measures the URL string and, when it can, the HTML of the landing page, then scores those 48 features with XGBoost. For the column list, thresholds, and payload shape, see [parameters.md](parameters.md). For live vs holdout numbers, see [findings.md](findings.md).
+The score comes from a model, not from a blocklist; [reputation checks](#reputation-and-domain-age) can override it upward. Sphinx measures the URL string and, when it can, the HTML of the landing page, then scores those 48 features with XGBoost. For the column list, thresholds, and payload shape, see [parameters.md](parameters.md). For live vs holdout numbers, see [findings.md](findings.md).
 
 ## Guards
 
@@ -52,6 +52,19 @@ That suffix list is a routing hint, not a model feature. In PhiUSIIL it covers 2
 DNS failure (`unreachable`) and an offline `--tier A` scan (`not_probed`) do not get a live `risk` band. A failed fetch does: the URL-only model scores the string. But a clean-looking band whose page was not seen is shown as `unverified` ("can't verify"), not as `legitimate` or `probably safe`. Suspicious and phishing bands are shown as they are. See `verdict_reason` in [parameters.md](parameters.md).
 
 Unreachable hosts may show a `url_pattern_risk` chip (`URL pattern: phishing` / `suspicious`) only when the origin string, or a kit-shaped path (`*.html`, `*.php`, …), actually looks like phishing. A clean origin is left unchipped — that is not a safety clearance, and the chip never reuses the live-verdict colours. Kit-shaped paths are a routing hint like the free-hosting suffixes, not a model feature: counting any path in the URL-only model made `/en-us` look like a kit. The origin-only model ignores the path, so a dead host with `/wetj/famt.html` is flagged from that suffix rather than from the host alone.
+
+## Reputation and domain age
+
+Google Safe Browsing, URLhaus and RDAP are asked while the page is fetched, under a shared budget of about 2.5 s; a redirect starts a second round for the final URL. A lookup that fails or times out is reported as "couldn't check" and never fails the scan.
+
+- A listing of the pasted or final URL makes the verdict `phishing`, even if the page could not be fetched or the host no longer resolves. `probability` stays the model's score. Safe Browsing results are worded as suspected, not certain.
+- A domain registered under 30 days ago turns a `legitimate` or `probably safe` band into `unverified` (code `new_domain`).
+- Nothing here lowers risk. "Not listed", a skipped or failed lookup and an old domain change no verdict: new phishing links are usually not listed yet.
+- A URLhaus listing of only the host, or of a URL now offline, is shown as a related listing and changes no verdict.
+- Google's terms allow a warning only from data under 30 minutes old. A stored scan that Safe Browsing listed therefore goes back to Sphinx's own verdict about 15 minutes later in History, the scan view and chat, unless URLhaus lists it too. If Sphinx's own verdict was a safe one, it becomes `unverified` (code `listing_expired`) instead. Stats keep counting the verdict given at scan time.
+- Safe Browsing matches count only when the full hash matches and carries no `CANARY` or `FRAME_ONLY` attribute.
+
+What each service receives, and the off switch (`SPHINX_REPUTATION=0`), are in the [README](../README.md#reputation-checks). Offline scans (`--tier A`) make no lookups.
 
 ## Analyst chat
 
