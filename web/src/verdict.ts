@@ -1,8 +1,8 @@
 export const GAUGE_CIRCUMFERENCE = 327;
 
 /** Warn/block probability thresholds of the live model (fit.py derives them per training run). */
-export const WARN_P = 0.4;
-export const BLOCK_P = 0.82;
+export const WARN_P = 0.315;
+export const BLOCK_P = 0.855;
 
 export const VERDICT_LABEL: Record<string, string> = {
   phishing: "phishing",

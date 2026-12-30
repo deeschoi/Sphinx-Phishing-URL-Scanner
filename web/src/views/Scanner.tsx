@@ -447,10 +447,8 @@ function ScanResultView({ result }: { result: ScanResult }) {
                 <Meta term="False alarm rate" value={pct(live.false_positive_rate)} />
               </dl>
               <p className="meta-caption">
-                Same model, features re-extracted over the network on{" "}
-                {live.n_per_class ?? "—"} hosts per class. This is what a scan of a
-                real URL gets. {live.unrated_hosts ?? 0} sampled links were
-                dead or could not be verified, so they were not rated.
+                {live.note ??
+                  `Measured over the network. ${live.unrated_hosts ?? 0} sampled links were dead or could not be verified, so they were not rated.`}
               </p>
             </>
           ) : null}

@@ -55,12 +55,12 @@ export function About() {
             </div>
             <div>
               <dt>235,795</dt>
-              <dd>training URLs (PhiUSIIL, 2023), 42.8% phishing</dd>
+              <dd>training URLs (PhiUSIIL, 2023), plus about 12,900 links from 2025-26 for the link model</dd>
             </div>
             <div>
-              <dt>96.8%</dt>
+              <dt>95.1%</dt>
               <dd>
-                accuracy on the 155 of 240 live links it could rate, vs 99.92% on the dataset's held-out split
+                accuracy on the 368 of 542 recent live links it could rate, vs 99.9% on the 2023 dataset's held-out split
               </dd>
             </div>
           </dl>
