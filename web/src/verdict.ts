@@ -9,6 +9,7 @@ export const VERDICT_LABEL: Record<string, string> = {
   suspicious: "suspicious",
   "probably safe": "probably safe",
   legitimate: "legitimate",
+  unverified: "can't verify",
   unreachable: "unreachable",
   // The API withholds a rating for an offline scan. Without a label here the
   // badge rendered the raw identifier.
@@ -20,6 +21,7 @@ export const BADGE_CLASS: Record<string, string> = {
   suspicious: "is-suspicious",
   "probably safe": "is-safe",
   legitimate: "is-safe",
+  unverified: "is-unknown",
   unreachable: "is-unknown",
   not_probed: "is-unknown",
 };
@@ -29,6 +31,7 @@ export const GAUGE_COLOUR: Record<string, string> = {
   suspicious: "var(--warn)",
   "probably safe": "var(--safe)",
   legitimate: "var(--safe)",
+  unverified: "var(--muted)",
   unreachable: "var(--muted)",
   not_probed: "var(--muted)",
 };
@@ -38,15 +41,17 @@ export const VERDICT_ORDER = [
   "suspicious",
   "probably safe",
   "legitimate",
+  "unverified",
   "unreachable",
   "not_probed",
 ] as const;
 
 /** Verdicts that are not a live-site rating. The API withholds `risk` for
  *  exactly these, so the UI offers the URL-string judgment instead.
- *  `fetch_failed` used to be listed here and is never returned as a verdict —
- *  a failed fetch still gets a real risk band from the URL-only model. */
+ *  `fetch_failed` is a reachability status, never a verdict: a failed fetch is
+ *  "unverified" if it would have rated safe, else keeps its risk band. */
 export const WITHHELD_VERDICTS: ReadonlySet<string> = new Set([
+  "unverified",
   "unreachable",
   "not_probed",
 ]);

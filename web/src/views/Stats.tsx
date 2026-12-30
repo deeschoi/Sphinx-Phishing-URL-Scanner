@@ -141,8 +141,8 @@ export function Stats() {
           <section className="finding">
             <h3>Verdict mix</h3>
             <p className="lede">
-              Share of scans in the last {stats.days} days, including reachability
-              failures.
+              Share of scans in the last {stats.days} days, including scans left
+              without a rating.
             </p>
             <div className="mix">
               {mix.map((row) => (

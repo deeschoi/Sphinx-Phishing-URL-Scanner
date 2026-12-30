@@ -299,12 +299,22 @@ function ScanResultView({ result }: { result: ScanResult }) {
   const coverage = result.coverage;
   const quality = result.model_quality;
   const live = quality.live_sample;
-  const notes = [...(result.notes ?? [])];
+  let notes = [...(result.notes ?? [])];
   if (result.error) notes.unshift(result.error);
-  // Only worth showing when there is no live verdict to show instead.
-  const patternRisk = WITHHELD_VERDICTS.has(result.verdict)
-    ? result.url_pattern_risk
-    : null;
+  const reason = result.verdict_reason?.text;
+  // The rationale may open with the reason, which is already shown above it.
+  const rationale = reason ? result.rationale.replace(reason, "").trim() : result.rationale;
+  if (reason) notes = notes.filter((text) => text !== reason);
+  // Only worth showing when there is no live verdict to show instead. Beside
+  // "can't verify", a safe-sounding chip would read as a clearance.
+  const patternRisk =
+    WITHHELD_VERDICTS.has(result.verdict) &&
+    !(
+      result.verdict === "unverified" &&
+      (result.url_pattern_risk === "legitimate" || result.url_pattern_risk === "probably safe")
+    )
+      ? result.url_pattern_risk
+      : null;
   const redirected = result.final_url !== result.url;
 
   return (
@@ -319,11 +329,12 @@ function ScanResultView({ result }: { result: ScanResult }) {
           {patternRisk ? (
             <span
               className={`badge-url-pattern ${urlPatternClass(patternRisk)}`}
-              title="How the URL string alone scores. The site itself was not reachable, so this is not a live-page judgment."
+              title="How the URL string alone scores. This is not a live-page judgment."
             >
               {urlPatternLabel(patternRisk)}
             </span>
           ) : null}
+          {reason ? <p className="verdict-reason">{reason}</p> : null}
           <h2 className="verdict-url">{result.final_url}</h2>
           {result.host_unicode ? (
             <p className="host-unicode">
@@ -335,7 +346,7 @@ function ScanResultView({ result }: { result: ScanResult }) {
               Redirected from <span className="clip">{result.url}</span>
             </p>
           ) : null}
-          <p className="rationale">{result.rationale}</p>
+          {rationale ? <p className="rationale">{rationale}</p> : null}
         </div>
         {result.verdict === "unreachable" ? (
           <img className="verdict-art" src={unreachableArt} alt="" />

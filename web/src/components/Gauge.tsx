@@ -85,7 +85,14 @@ export function Gauge({
       <div className="gauge-label">
         <strong>{formatProbability(shown)}</strong>
         <span>
-          {urlOnly ? (
+          {verdict === "unverified" ? (
+            // A bare low "phishing probability" would read as a clean bill of health.
+            <>
+              score only,
+              <br />
+              not a verdict
+            </>
+          ) : urlOnly ? (
             <>
               URL-string
               <br />

@@ -71,7 +71,7 @@ export function Batch() {
   }
 
   function exportCsv() {
-    const header = "url,final_url,verdict,probability,model,status,error";
+    const header = "url,final_url,verdict,probability,model,status,error,reason";
     const rows = jobs.map((job) =>
       [
         csv(job.url),
@@ -81,6 +81,7 @@ export function Batch() {
         csv(job.result?.model ?? ""),
         csv(job.status),
         csv(job.error ?? ""),
+        csv(job.result?.verdict_reason?.text ?? ""),
       ].join(","),
     );
     downloadText(`sphinx-batch-${batch?.batch_id ?? "results"}.csv`, [header, ...rows].join("\n"), "text/csv");

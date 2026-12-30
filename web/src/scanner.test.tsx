@@ -346,6 +346,43 @@ describe("Scanner", () => {
     expect(screen.queryByText("not_probed")).not.toBeInTheDocument();
   });
 
+  const REASON = `The site refused the connection. ${"This does not show the link is harmless. ".repeat(20)}`.trim();
+
+  async function scanUnverified(overrides: Partial<ScanResult>) {
+    stubScanApi(
+      scanResult({
+        verdict: "unverified",
+        risk: null,
+        prediction: null,
+        url_only: true,
+        url_pattern_risk: "legitimate",
+        final_url: `https://example.com/${"a".repeat(2000)}`,
+        ...overrides,
+      }),
+    );
+    renderScanner("/?url=https%3A%2F%2Fexample.com");
+    return screen.findByText("can't verify", RESULT_BADGE);
+  }
+
+  it("shows the reason once and no safe chip for an unverified scan", async () => {
+    await scanUnverified({
+      verdict_reason: { code: "connection", text: REASON },
+      rationale: `${REASON} The URL string alone scores low.`,
+      notes: [REASON],
+    });
+    expect(screen.getAllByText(REASON, { exact: false })).toHaveLength(1);
+    expect(screen.getByText("The URL string alone scores low.")).toBeInTheDocument();
+    expect(screen.queryByText(/URL pattern:/)).not.toBeInTheDocument();
+    expect(screen.getByText(/not a verdict/)).toBeInTheDocument();
+  });
+
+  it("renders an unverified scan without verdict_reason and keeps a phishing chip", async () => {
+    await scanUnverified({ url_pattern_risk: "phishing", rationale: "Plain rationale." });
+    expect(document.querySelector(".verdict-reason")).toBeNull();
+    expect(screen.getByText("Plain rationale.")).toBeInTheDocument();
+    expect(screen.getByText("URL pattern: phishing")).toBeInTheDocument();
+  });
+
   it("shows both estimator scores when the disagreement rule fires", async () => {
     stubScanApi(
       scanResult({
