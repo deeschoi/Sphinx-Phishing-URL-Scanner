@@ -180,7 +180,11 @@ class ChatMessage(BaseModel):
 
 
 _VERDICTS = frozenset(
-    {"legitimate", "probably safe", "suspicious", "phishing", "unreachable", "not_probed"}
+    {"legitimate", "probably safe", "suspicious", "phishing",
+     "unreachable", "not_probed", "unverified"}
+)
+_REASON_CODES = frozenset(
+    {"connection", "blocked", "http_error", "timeout", "tls", "other", "models_disagree"}
 )
 _RISKS = frozenset({"legitimate", "probably safe", "suspicious", "phishing"})
 _REACHABILITY = frozenset({"resolved", "unreachable", "fetch_failed", "not_probed"})
@@ -406,6 +410,7 @@ class ScanPayload(BaseModel):
     url: str | None = None
     final_url: str | None = None
     verdict: str | None = None
+    verdict_reason: dict[str, str] | None = None
     risk: str | None = None
     url_pattern_risk: str | None = None
     probability: float | None = None
@@ -432,6 +437,14 @@ class ScanPayload(BaseModel):
     @classmethod
     def _verdict(cls, value: object) -> str | None:
         return _vocab(value, _VERDICTS)
+
+    @field_validator("verdict_reason", mode="before")
+    @classmethod
+    def _verdict_reason(cls, value: object) -> dict[str, str] | None:
+        if not isinstance(value, dict) or not isinstance(value.get("text"), str):
+            return None
+        code = _vocab(value.get("code"), _REASON_CODES)
+        return {"code": code, "text": value["text"][:400]} if code else None
 
     @field_validator("risk", "url_pattern_risk", mode="before")
     @classmethod

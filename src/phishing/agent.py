@@ -96,7 +96,11 @@ def _as_data(value: Any, limit: int = 300) -> str:
 
 
 _VERDICTS = frozenset(
-    {"legitimate", "probably safe", "suspicious", "phishing", "unreachable", "not_probed"}
+    {"legitimate", "probably safe", "suspicious", "phishing",
+     "unreachable", "not_probed", "unverified"}
+)
+_REASON_CODES = frozenset(
+    {"connection", "blocked", "http_error", "timeout", "tls", "other", "models_disagree"}
 )
 _RISKS = frozenset({"legitimate", "probably safe", "suspicious", "phishing"})
 _REACHABILITY = frozenset({"resolved", "unreachable", "fetch_failed", "not_probed"})
@@ -188,6 +192,13 @@ def _host_of(url: Any) -> str:
         return ""
 
 
+def _normalise_reason(value: Any) -> dict[str, str] | None:
+    if not isinstance(value, dict) or not isinstance(value.get("text"), str):
+        return None
+    code = _vocab(value.get("code"), _REASON_CODES)
+    return {"code": code, "text": value["text"][:400]} if code else None
+
+
 def _normalise_scan(result: Any) -> dict[str, Any]:
     """Coerce a client-supplied scan dict to the fields the briefing interpolates.
 
@@ -249,6 +260,7 @@ def _normalise_scan(result: Any) -> dict[str, Any]:
         "url": _clip_text(src.get("url"), 2048),
         "final_url": _clip_text(src.get("final_url"), 2048),
         "verdict": _vocab(src.get("verdict"), _VERDICTS),
+        "verdict_reason": _normalise_reason(src.get("verdict_reason")),
         "risk": _vocab(src.get("risk"), _RISKS),
         "url_pattern_risk": _vocab(src.get("url_pattern_risk"), _RISKS),
         "probability": _unit_interval(src.get("probability")),
@@ -419,6 +431,12 @@ def briefing(result: dict[str, Any]) -> str:
         f"performance): accuracy {_metric(quality.get('accuracy'))}, AUROC "
         f"{_metric(quality.get('auroc'))}."
     )
+    reason = result.get("verdict_reason")
+    if reason and result.get("verdict") == "unverified":
+        lines.append(
+            f"Why it could not be verified ({reason['code']}): "
+            f"{_as_data(reason['text'], 400)}"
+        )
     notes = result.get("notes") or []
     if notes:
         lines.append(
@@ -460,7 +478,9 @@ held-out figure (~99.9%) is measured on frozen 2023 dataset columns. The live \
 figure (~96.7% accuracy, 90.6% recall) is the same model re-extracting features \
 over the network, and that is what a scan of a real URL gets.
 4. If the verdict was withheld (`unreachable`, `not_probed`) or the scan was \
-URL-only, lead with that. A URL-string score is not a judgment of a live site.
+URL-only, lead with that. A URL-string score is not a judgment of a live site. \
+If the verdict is `unverified` (shown as "can't verify"), lead with that and \
+explain the reason given. Never call such a link safe or phishing.
 5. Known weaknesses, which you should raise when they are relevant rather than \
 waiting to be asked: the training table has almost no legitimate `http://` \
 rows, so plain HTTP scores as phishing structurally; `TLDLegitimateProb` is a \
@@ -891,6 +911,7 @@ class ScanTools:
             "url": fresh.get("url"),
             "final_url": fresh.get("final_url"),
             "verdict": fresh.get("verdict"),
+            "verdict_reason": fresh.get("verdict_reason"),
             "risk": fresh.get("risk"),
             "probability": fresh.get("probability"),
             "url_only": fresh.get("url_only"),

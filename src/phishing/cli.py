@@ -72,6 +72,10 @@ def render_scan(payload: dict) -> str:
     if rationale:
         lines.append("")
         lines.append(rationale)
+    reason = str((payload.get("verdict_reason") or {}).get("text") or "")
+    if reason and reason not in rationale:
+        lines.append("")
+        lines.append(reason)
     signals = list(payload.get("signals") or [])[:5]
     if signals:
         lines.append("")

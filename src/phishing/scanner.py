@@ -184,6 +184,40 @@ def _withhold_risk(probe: LiveProbe) -> bool:
     return probe.status in {"unreachable", "not_probed"}
 
 
+_BLOCKED_STATUSES = frozenset({401, 403, 429, 503})
+
+
+def _fetch_reason(probe: LiveProbe, kit_path: bool) -> dict[str, str]:
+    """Why a failed fetch cannot back a low-risk verdict."""
+    status = probe.status_code
+    if probe.error_kind == "http" and status is not None:
+        if status in _BLOCKED_STATUSES:
+            code = "blocked"
+            what = f"The site blocked the check (HTTP {status}), so its page was not checked."
+        else:
+            code = "http_error"
+            what = f"The server answered HTTP {status}, so the page was not checked."
+    else:
+        code, what = {
+            "connection": (
+                "connection",
+                "The site reset or refused the connection, so its page was not checked.",
+            ),
+            "timeout": ("timeout", "The site did not answer in time, so its page was not checked."),
+            "ssl": (
+                "tls",
+                "A secure connection could not be set up, so the page was not checked.",
+            ),
+        }.get(probe.error_kind, ("other", "The page could not be fetched, so it was not checked."))
+    meaning = "This does not clear the link or prove phishing."
+    if kit_path:
+        meaning = (
+            "This does not clear the link or prove phishing, though it ends in a file "
+            "type (.html, .php) often used by phishing kits, and also by many real sites."
+        )
+    return {"code": code, "text": f"{what} {meaning}"}
+
+
 def _html_measured(probe: LiveProbe) -> bool:
     return bool(probe.page_fetched)
 
@@ -281,7 +315,13 @@ def _rationale(
     signals: list[dict[str, Any]],
     probe: LiveProbe,
     url_pattern_risk: str | None = None,
+    verdict_reason: dict[str, str] | None = None,
 ) -> str:
+    if verdict_reason is not None:
+        text = verdict_reason["text"]
+        if probe.status == "fetch_failed":
+            text += " The score shown is from the URL string only."
+        return text
     if probe.status == "unreachable":
         return (
             "The hostname does not resolve, so this is not a live-site judgment. "
@@ -528,7 +568,34 @@ def scan(
         model_label = f"{artifact.model_name} (URL disagreement)"
 
     risk = _risk(probability, warn, block)
-    verdict = probe.status if withheld else risk
+    # A low band is only worth reporting when the check behind it completed.
+    # Suspicious and phishing are never downgraded to "unverified".
+    verdict_reason: dict[str, str] | None = None
+    if not withheld and risk in {"legitimate", "probably safe"}:
+        if probe.status == "fetch_failed":
+            verdict_reason = _fetch_reason(probe, kit_path)
+        elif (
+            page_probability is not None
+            and url_probability is not None
+            and page_probability < warn
+            and url_probability >= url_block
+            and not platform_host
+        ):
+            verdict_reason = {
+                "code": "models_disagree",
+                "text": (
+                    "The web address raises a warning that the page content does not, "
+                    "so the two checks disagree. This does not clear the link or prove "
+                    "phishing."
+                ),
+            }
+    if verdict_reason is not None and url_pattern_risk in {"legitimate", "probably safe"}:
+        url_pattern_risk = None
+    unrated = withheld or verdict_reason is not None
+    if withheld:
+        verdict = probe.status
+    else:
+        verdict = "unverified" if verdict_reason is not None else risk
     warning_map = _warning_by_feature(warnings)
 
     # SHAP must explain the number on screen. Before the disagreement rule
@@ -583,7 +650,8 @@ def scan(
             ".html or .php). The origin-only model does not count the path, so "
             "the string is flagged from that path rather than from the host alone.",
         )
-    if use_url_only:
+    # An unverified scan's rationale already says why; do not repeat it as a note.
+    if use_url_only and verdict_reason is None:
         if probe.status == "fetch_failed":
             status_code = probe.status_code
             if status_code is not None and not (200 <= status_code < 300):
@@ -628,15 +696,18 @@ def scan(
         "redirect_chain": list(probe.redirect_chain),
         "http_status": probe.status_code,
         "reachability": probe.to_dict(),
-        "risk": None if withheld else risk,
+        "risk": None if unrated else risk,
         "verdict": verdict,
+        "verdict_reason": verdict_reason,
         "url_only": use_url_only,
         "probability": probability,
         "page_probability": page_probability,
         "url_probability": url_probability,
         "url_pattern_risk": url_pattern_risk,
         "url_disagreement": disagreement,
-        "rationale": _rationale(verdict, signals, probe, url_pattern_risk),
+        "rationale": _rationale(
+            verdict, signals, probe, url_pattern_risk, verdict_reason
+        ),
         "notes": notes,
         "error": None,
         "signals": signals,
@@ -658,7 +729,7 @@ def scan(
             "live_sample": artifact.extra.get("live_sample") or None,
         },
         "prediction": (
-            None if withheld else ("phishing" if probability >= warn else "legitimate")
+            None if unrated else ("phishing" if probability >= warn else "legitimate")
         ),
         "threshold": warn,
         "warnings": [w.to_dict() for w in warnings],

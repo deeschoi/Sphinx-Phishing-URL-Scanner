@@ -40,6 +40,7 @@ class LiveProbe:
     n_redirects: int = 0
     redirect_chain: tuple[str, ...] = ()
     truncated: bool = False
+    error_kind: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -52,6 +53,7 @@ class LiveProbe:
             "n_redirects": self.n_redirects,
             "redirect_chain": list(self.redirect_chain),
             "truncated": self.truncated,
+            "error_kind": self.error_kind,
         }
 
 

@@ -529,6 +529,37 @@ def test_unknown_scan_keys_are_ignored(client, monkeypatch):
     assert response.status_code == 200
 
 
+@pytest.mark.parametrize(
+    ("sent", "kept"),
+    [
+        ({"code": "tls", "text": "y" * 900, "extra": 1}, {"code": "tls", "text": "y" * 400}),
+        ({"code": "made_up", "text": "hi"}, None),
+        ({"code": ["tls"], "text": "hi"}, None),
+        ({"code": "tls"}, None),
+        ("tls", None),
+    ],
+)
+def test_chat_sanitises_the_verdict_reason(client, monkeypatch, sent, kept):
+    seen = {}
+
+    def fake_answer(scan, messages, **_kwargs):
+        seen.update(scan)
+        return {"reply": "ok", "tools_used": [], "model": "fake"}
+
+    monkeypatch.setattr("api.main.agent_answer", fake_answer)
+    response = client.post(
+        "/api/chat",
+        json={
+            "scan": {"verdict": "unverified", "verdict_reason": sent},
+            "messages": [{"role": "user", "content": "why?"}],
+        },
+        headers={"X-Groq-Api-Key": USER_KEY},
+    )
+    assert response.status_code == 200
+    assert seen["verdict"] == "unverified"
+    assert seen["verdict_reason"] == kept
+
+
 def test_an_oversized_scan_payload_does_not_hang_or_500(client, monkeypatch):
     seen: dict[str, int] = {}
 

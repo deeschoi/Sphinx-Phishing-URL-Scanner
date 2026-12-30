@@ -152,25 +152,85 @@ def test_unresolved_host_is_not_legitimate(monkeypatch):
     assert result["coverage"]["tls_checked"] is False
 
 
-def test_fetch_failed_uses_url_model_as_verdict(monkeypatch):
-    _patch_scan(
-        monkeypatch,
-        LiveProbe(
-            status="fetch_failed",
-            dns_ok=True,
-            page_fetched=False,
-            tls_inspected=False,
-        ),
+def _failed_probe(kind: str | None = None, status_code: int | None = None) -> LiveProbe:
+    return LiveProbe(
+        status="fetch_failed",
+        dns_ok=True,
+        page_fetched=False,
+        tls_inspected=False,
+        status_code=status_code,
+        error_kind=kind,
     )
+
+
+@pytest.mark.parametrize(
+    ("kind", "status_code", "code"),
+    [
+        ("connection", None, "connection"),
+        ("timeout", None, "timeout"),
+        ("ssl", None, "tls"),
+        ("http", 401, "blocked"),
+        ("http", 403, "blocked"),
+        ("http", 429, "blocked"),
+        ("http", 503, "blocked"),
+        ("http", 404, "http_error"),
+        ("other", None, "other"),
+        (None, None, "other"),
+    ],
+)
+def test_failed_fetch_with_a_low_score_is_unverified(monkeypatch, kind, status_code, code):
+    _patch_scan(monkeypatch, _failed_probe(kind, status_code))
     result = scan("https://example.com")
-    assert result["verdict"] != "fetch_failed"
-    assert result["risk"] is not None
+    assert result["verdict"] == "unverified"
+    assert result["verdict_reason"]["code"] == code
+    assert result["risk"] is None
+    assert result["prediction"] is None
+    assert result["url_pattern_risk"] is None
     assert result["url_only"] is True
-    assert "Risk is withheld" not in result["rationale"]
-    assert "could not be fetched" in result["rationale"]
     assert result["probability"] == pytest.approx(0.12)
-    assert result["url_only"] is True
+    assert result["rationale"].startswith(result["verdict_reason"]["text"])
+    assert "looks legitimate" not in result["rationale"]
+    assert "safe" not in result["verdict_reason"]["text"]
+    assert not any("could not be fetched" in n or "HTTP " in n for n in result["notes"])
+    assert result["reachability"]["error_kind"] == kind
+
+
+def test_unverified_reason_mentions_a_kit_shaped_path(monkeypatch):
+    _patch_scan(monkeypatch, _failed_probe("timeout"))
+    result = scan("https://example.com/a/login.php")
+    assert ".php" in result["verdict_reason"]["text"]
+
+
+@pytest.mark.parametrize(("url_probability", "verdict"), [(0.6, "suspicious"), (0.9, "phishing")])
+def test_failed_fetch_never_downgrades_a_warning(monkeypatch, url_probability, verdict):
+    _patch_scan(monkeypatch, _failed_probe("timeout"), url_probability=url_probability)
+    result = scan("https://example.com")
+    assert result["verdict"] == result["risk"] == verdict
+    assert result["verdict_reason"] is None
     assert any("could not be fetched" in n for n in result["notes"])
+
+
+@pytest.mark.parametrize(
+    ("url", "page_p", "url_p", "verdict"),
+    [
+        ("https://example.com", 0.01, 0.9, "unverified"),
+        ("https://example.com", 0.01, 0.8, "legitimate"),  # below the URL block cut
+        ("https://example.com", 0.5, 0.9, "suspicious"),  # page at or above warn
+        ("https://kit.web.app", 0.01, 0.9, "phishing"),  # platform rescue instead
+        ("https://example.com", 0.9, 0.1, "legitimate"),  # drift rescue unchanged
+    ],
+)
+def test_models_disagree_rule(monkeypatch, url, page_p, url_p, verdict):
+    probe = LiveProbe(status="resolved", dns_ok=True, page_fetched=True, tls_inspected=True)
+    _patch_scan(monkeypatch, probe, probability=page_p, url_probability=url_p)
+    monkeypatch.setattr("phishing.scanner.assert_public_url", lambda _url: None)
+    result = scan(url)
+    assert result["verdict"] == verdict
+    assert (result["verdict_reason"] is not None) == (verdict == "unverified")
+    if verdict == "unverified":
+        assert result["verdict_reason"]["code"] == "models_disagree"
+        assert result["probability"] == pytest.approx(page_p)
+        assert result["risk"] is None
 
 
 def test_not_probed_withholds_and_uses_url_model(monkeypatch):
@@ -207,7 +267,9 @@ def test_resolved_host_uses_probability_bands(monkeypatch):
         probability=0.003,
     )
     result = scan("https://example.com")
+    # url_probability 0.12 is under the URL block cut, so nothing disagrees.
     assert result["verdict"] == "legitimate"
+    assert result["verdict_reason"] is None
     assert result["risk"] == "legitimate"
     assert result["url_only"] is False
     assert result["prediction"] == "legitimate"

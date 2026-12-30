@@ -26,7 +26,7 @@ Identifiers and label leaks (`URL`, `Domain`, `Title`, `URLSimilarityIndex`, `UR
 Two estimators are persisted:
 
 1. The **48-feature page model**, used when HTML was actually measured.
-2. A **URL-only fallback**, used when HTML was not measured. Missing HTML is never scored as zeros. A failed fetch still gets a live risk band from this estimator. DNS failure (`unreachable`) and an offline `--tier A` scan (`not_probed`) do not: those verdicts withhold `risk`.
+2. A **URL-only fallback**, used when HTML was not measured. Missing HTML is never scored as zeros. A failed fetch is still scored by this estimator, but a low band it produces is shown as `unverified` (see Withheld live ratings). DNS failure (`unreachable`) and an offline `--tier A` scan (`not_probed`) get no rating either: all three verdicts withhold `risk`.
 
 The response names the page that was actually scored. A URL that 302s somewhere else shows the landing page and the hop count, because that redirect is often the whole attack.
 
@@ -38,12 +38,15 @@ The page model's heaviest weights (`NoOfExternalRef` 57%, `LineOfCode` 10%, `NoO
 
 - **Drift.** Page says phishing, URL string looks clean, host is not a free-hosting suffix and the path is not kit-shaped → use the URL score. A kit path on a compromised domain is not talked down.
 - **Mirror.** Page says clean, URL string is at or above the URL block cut, and the host *is* on a free-hosting suffix (`github.io`, `vercel.app`, `start.page`, `webnode.page`, …) → use the URL score. Platform HTML looks rich by construction.
+- **models_disagree.** Page says clean, URL string is at or above the URL block cut, and the host is *not* a free-hosting suffix → the verdict is `unverified` (code `models_disagree`), not a low band. Neither score is used to clear the site or call it phishing.
+
+The drift rescue is unchanged on purpose: withholding there was measured and only cost legitimate sites.
 
 That suffix list is a routing hint, not a model feature. In PhiUSIIL it covers 22,478 phishing rows and 1 legitimate row; trained as an input it scored real docs sites at *p* ≈ 0.999. When the two scores disagree, or differ by 0.2 or more, the Scanner shows both rather than hiding the unused estimator.
 
 ## Withheld live ratings
 
-DNS failure (`unreachable`) and an offline `--tier A` scan (`not_probed`) do not get a live `risk` band. A failed fetch still does: the URL-only model scores the string.
+DNS failure (`unreachable`) and an offline `--tier A` scan (`not_probed`) do not get a live `risk` band. A failed fetch does: the URL-only model scores the string. But a clean-looking band whose page was not seen is shown as `unverified` ("can't verify"), not as `legitimate` or `probably safe`. Suspicious and phishing bands are shown as they are. See `verdict_reason` in [parameters.md](parameters.md).
 
 Unreachable hosts may show a `url_pattern_risk` chip (`URL pattern: phishing` / `suspicious`) only when the origin string, or a kit-shaped path (`*.html`, `*.php`, …), actually looks like phishing. A clean origin is left unchipped — that is not a safety clearance, and the chip never reuses the live-verdict colours. Kit-shaped paths are a routing hint like the free-hosting suffixes, not a model feature: counting any path in the URL-only model made `/en-us` look like a kit. The origin-only model ignores the path, so a dead host with `/wetj/famt.html` is flagged from that suffix rather than from the host alone.
 

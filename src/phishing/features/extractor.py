@@ -293,6 +293,7 @@ def phiusiil_feature_values(
             "n_redirects": int(result.n_redirects or 0),
             "redirect_chain": tuple(result.history_urls or ()),
             "truncated": bool(getattr(result, "truncated", False)),
+            "error_kind": result.error_kind,
         }
         if result.ok and result.soup is not None:
             page_fetched = True
