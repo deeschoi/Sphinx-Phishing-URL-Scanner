@@ -31,6 +31,7 @@ from phishing.db import (
     update_scan_job,
 )
 from phishing.netguard import UnsafeTargetError
+from phishing.reputation import expire_google_listing
 from phishing.scanner import scan
 from phishing.settings import JOB_QUEUE_MAX, JOB_WORKERS, env, job_backend
 
@@ -251,6 +252,8 @@ def _job_payload(job_id: str) -> dict[str, Any] | None:
         if result is None:
             with _results_lock:
                 result = _results.get(job_id)
+            if result is not None:
+                result = expire_google_listing(result, row.created_at)
         payload["result"] = result
     else:
         payload["result"] = None

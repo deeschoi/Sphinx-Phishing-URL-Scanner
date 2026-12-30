@@ -140,6 +140,20 @@ def allow_anonymous() -> str:
     return configured or "loopback"
 
 
+# --- Reputation checks -------------------------------------------------------
+# Each scan asks outside services about the link (see phishing/reputation.py).
+def reputation_enabled() -> bool:
+    return env_bool("SPHINX_REPUTATION", True)
+
+
+def safe_browsing_api_key() -> str:
+    return env("SAFE_BROWSING_API_KEY", "").strip()
+
+
+def urlhaus_auth_key() -> str:
+    return env("URLHAUS_AUTH_KEY", "").strip()
+
+
 # --- Groq-backed analyst chat ------------------------------------------------
 # Optional local/operator fallback. A public demo should omit this so Groq
 # bills the visitor who pasted X-Groq-Api-Key, not the person hosting Sphinx.

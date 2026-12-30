@@ -91,6 +91,11 @@ def render_scan(payload: dict) -> str:
         lines.append("Notes")
         for note in notes:
             lines.append(f"  • {note}")
+    sources = (payload.get("reputation") or {}).get("sources") or []
+    if sources:
+        lines.append("")
+        lines.append("Reputation")
+        lines.extend(f"  {s['label']}: {s['status']}. {s['detail']}" for s in sources)
     coverage = payload.get("coverage") or {}
     lines.append("")
     lines.append("Coverage")

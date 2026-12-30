@@ -99,13 +99,18 @@ class Scan(Base):
     # anonymous, history and stats are filtered to this value.
     client_key: Mapped[str] = mapped_column(String(64), default="", index=True)
 
+    def _current_result(self) -> dict[str, Any]:
+        from phishing.reputation import expire_google_listing
+
+        return expire_google_listing(dict(self.result_json or {}), self.created_at)
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.public_id,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "url": self.url,
             "host": self.host,
-            "verdict": self.verdict,
+            "verdict": self._current_result().get("verdict", self.verdict),
             "probability": self.probability,
             "model": self.model_name,
             "duration_ms": self.duration_ms,
@@ -120,7 +125,7 @@ class Scan(Base):
         from the authoritative row columns so callers can rely on those being
         present regardless of what was stored in result_json.
         """
-        out = dict(self.result_json) if self.result_json else self._legacy_result()
+        out = self._current_result() if self.result_json else self._legacy_result()
         out["id"] = self.public_id
         out["scan_id"] = self.public_id
         out["created_at"] = self.created_at.isoformat() if self.created_at else None
@@ -159,6 +164,7 @@ class Scan(Base):
             "risk": self.verdict if self.verdict in LIVE_RISK_VERDICTS else None,
             "verdict": self.verdict,
             "verdict_reason": None,
+            "reputation": None,
             "url_only": not self.page_fetched,
             "probability": self.probability,
             "page_probability": None,

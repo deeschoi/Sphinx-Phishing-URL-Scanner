@@ -10,7 +10,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -49,6 +49,7 @@ from phishing.jobs import (
     verify_worker_signature,
 )
 from phishing.netguard import UnsafeTargetError
+from phishing.reputation import clean_payload
 from phishing.scanner import available_models, research_findings, scan
 from phishing.settings import (
     BATCH_MAX_URLS,
@@ -185,7 +186,8 @@ _VERDICTS = frozenset(
 )
 _REASON_CODES = frozenset(
     {"connection", "blocked", "http_error", "timeout", "tls", "other",
-     "models_disagree", "redirected", "not_html"}
+     "models_disagree", "redirected", "not_html", "new_domain",
+     "listing_expired"}
 )
 _RISKS = frozenset({"legitimate", "probably safe", "suspicious", "phishing"})
 _REACHABILITY = frozenset({"resolved", "unreachable", "fetch_failed", "not_probed"})
@@ -412,6 +414,7 @@ class ScanPayload(BaseModel):
     final_url: str | None = None
     verdict: str | None = None
     verdict_reason: dict[str, str] | None = None
+    reputation: dict[str, Any] | None = None
     risk: str | None = None
     url_pattern_risk: str | None = None
     probability: float | None = None
@@ -446,6 +449,11 @@ class ScanPayload(BaseModel):
             return None
         code = _vocab(value.get("code"), _REASON_CODES)
         return {"code": code, "text": value["text"][:400]} if code else None
+
+    @field_validator("reputation", mode="before")
+    @classmethod
+    def _reputation(cls, value: object) -> dict[str, Any] | None:
+        return clean_payload(value)
 
     @field_validator("risk", "url_pattern_risk", mode="before")
     @classmethod

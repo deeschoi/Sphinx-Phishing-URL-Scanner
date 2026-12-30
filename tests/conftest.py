@@ -18,6 +18,12 @@ def xy():
     return load_xy()
 
 
+@pytest.fixture(autouse=True)
+def _no_reputation_lookups(monkeypatch):
+    """No test reaches an outside service. test_reputation.py opts back in."""
+    monkeypatch.setenv("SPHINX_REPUTATION", "0")
+
+
 def make_client(app, *, host: str = "127.0.0.1", port: int = 12345) -> TestClient:
     """TestClient whose ASGI peer is a real IP.
 

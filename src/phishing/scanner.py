@@ -7,6 +7,7 @@ from functools import lru_cache
 from typing import Any
 from urllib.parse import urlparse
 
+from phishing import reputation
 from phishing.config import (
     ARTIFACTS_DIR,
     DEAD_FEATURE_REASON,
@@ -488,6 +489,7 @@ def scan(
     """Extract features, score with the deployable model, and explain the verdict."""
     normalised = _normalise_url(url)
     assert_public_url(normalised)
+    lookups = reputation.start(normalised) if tier in ("B", "full") else None
     payload, fetch = _payload_and_fetch(normalised, timeout, tier, fetch)
     estimator, artifact = payload["estimator"], payload["artifact"]
     url_estimator = payload.get("url_estimator")
@@ -506,6 +508,9 @@ def scan(
     # The page that was actually scored, which is not always the one pasted:
     # a 302 to another host is exactly what redirect-based phishing does.
     final_url = strip_userinfo(probe.final_url or normalised)
+    listings = reputation.finish(lookups, final_url)
+    listed = bool(listings and listings["listed"])
+    domain_age = listings["domain_age_days"] if listings else None
     withheld = _withhold_risk(probe)
     use_url_only = withheld or not _html_measured(probe)
     if use_url_only and url_estimator is not None:
@@ -641,7 +646,17 @@ def scan(
                     "phishing."
                 ),
             }
-    if verdict_reason is not None and url_pattern_risk in {"legitimate", "probably safe"}:
+        elif domain_age is not None and domain_age < reputation.NEW_DOMAIN_DAYS:
+            verdict_reason = {
+                "code": "new_domain",
+                "text": (
+                    f"The domain was registered less than {reputation.NEW_DOMAIN_DAYS} days "
+                    "ago. Phishing often uses new domains, and so do real new sites. This "
+                    "does not clear the link or prove phishing."
+                ),
+            }
+    low_pattern = url_pattern_risk in {"legitimate", "probably safe"}
+    if low_pattern and (listed or verdict_reason is not None):
         url_pattern_risk = None
     unrated = withheld or verdict_reason is not None
     if withheld:
@@ -757,6 +772,7 @@ def scan(
         "url_probability": url_probability,
         "url_pattern_risk": url_pattern_risk,
         "url_disagreement": disagreement,
+        "reputation": listings,
         "rationale": _rationale(
             verdict, signals, probe, url_pattern_risk, verdict_reason
         ),
@@ -787,6 +803,8 @@ def scan(
         "warnings": [w.to_dict() for w in warnings],
         "features": dict(features),
     }
+    if listed:
+        payload_out |= reputation.listed_verdict(payload_out)
     return _clean_json(payload_out)
 
 
