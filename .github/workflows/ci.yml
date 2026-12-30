@@ -47,7 +47,14 @@ jobs:
           pip install -e ".[dev]" --no-deps
           pip install "pytest==9.1.1" "httpx==0.28.1" "fakeredis[lua]==2.40.0"
 
+      # artifacts/ is gitignored, so model-backed tests skip without this.
+      - name: Train
+        if: matrix.python-version == '3.12'
+        run: python -m phishing.cli train
+
       - name: Test
+        env:
+          SPHINX_REQUIRE_MODEL: ${{ matrix.python-version == '3.12' && '1' || '0' }}
         run: pytest -m "not network" -q
 
   lint:
