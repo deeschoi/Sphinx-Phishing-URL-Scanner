@@ -107,13 +107,12 @@ export function Layout({ children }: { children: ReactNode }) {
       <footer className="footer">
         <div className="wrap footer-grid">
           <p>
-            The scanner is trained on the PhiUSIIL Phishing URL dataset (Prasad
-            &amp; Chandra, 2023): 48 features from the URL string and the fetched
-            HTML, evaluated on a hold-out split grouped by hostname so no host
-            appears in both training and test. Held-out accuracy is measured on
-            that dataset's frozen columns; the live figures on each scan are the
-            same model re-extracting features over the network, and they are the
-            ones that describe a real scan.
+            The page model is trained on the PhiUSIIL Phishing URL dataset
+            (Prasad &amp; Chandra, 2023). The link model also learns from links
+            first seen in 2025-26. Held-out accuracy is measured on data kept
+            out of training; the live figures on each scan come from recent links
+            checked over the network, and they are the ones that describe a real
+            scan.
           </p>
           <p>
             The <strong>Research</strong> tab is separate coursework on
