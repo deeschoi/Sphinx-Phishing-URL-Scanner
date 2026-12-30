@@ -65,14 +65,16 @@ Served cuts (from `reports/06_model_card.json`):
 
 | Cut | Threshold |
 |---|---|
-| warn | 0.205 |
-| block | 0.9 |
+| page model: warn | 0.315 |
+| page model: block | 0.855 |
+| link model: warn | 0.723 |
+| link model: block | 0.932 |
 
 The score is not calibrated. Read the gauge as a score, not as a frequency.
 
 ## Features
 
-XGBoost on 235,795 PhiUSIIL rows (42.8% phishing), 48 columns. Evaluation is a **host-grouped holdout** — no hostname is shared between train and test. The label is recoded so **1 = phishing**.
+48 columns are measured. The page model (XGBoost, 235,795 PhiUSIIL rows, 42.8% phishing) scores 47 of them; the link model scores 19 URL columns and also learns from 2025-26 links. `IsHTTPS` is shown but scored by neither. Page-model evaluation is a **host-grouped holdout** — no hostname is shared between train and test. The label is recoded so **1 = phishing**.
 
 **URL string (20)** — no network:
 

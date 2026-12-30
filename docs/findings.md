@@ -4,9 +4,9 @@ This is the evaluation write-up: live vs holdout numbers, what was tried and rej
 
 ## Live vs holdout
 
-The served estimator is **XGBoost** trained on [PhiUSIIL](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset) (Prasad & Chandra, 2023): 235,795 rows, 48 features, 42.8% phishing. Evaluation is a **host-grouped holdout** — no hostname is shared between train and test.
+Two XGBoost models are served. The **page model** is trained on [PhiUSIIL](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset) (Prasad & Chandra, 2023): 235,795 rows, 47 of the 48 measured features, 42.8% phishing. The **link model** reads only the site address and also learns from links first seen in 2025-26 (see [Newer links](#newer-links-december-2026)). Page-model evaluation is a **host-grouped holdout** — no hostname is shared between train and test.
 
-The model card reports **99.92% accuracy** on that holdout. That number is measured on the **frozen 2023 CSV columns**. It is an upper bound, not a deployment estimate. The UI reports both this figure and the live-sample figure on every scan.
+The model card reports **99.85% accuracy** on that holdout (99.92% before `IsHTTPS` was removed). That number is measured on the **frozen 2023 CSV columns**. It is an upper bound, not a deployment estimate. The UI reports both this figure and the live-sample figure on every scan.
 
 `scripts/07_live_sample_eval.py` re-extracts every feature over the network, which is what Sphinx actually does:
 
@@ -44,6 +44,46 @@ Read these with two cautions:
 
 The hosts also come from the training dataset, so this is not an independent test.
 
+## Newer links (December 2026)
+
+The sections above test on 2023 links from the training dataset. A test on links first seen from October 2025, from other sources, looked very different, and led to new models:
+
+- **Link model.** Retrained on PhiUSIIL plus 5,629 phishing links and 7,254 ordinary links from 2025-26, without `IsHTTPS`. Older and newer links weigh the same.
+- **Page model.** Same 2023 data, without `IsHTTPS`. Every `http://` row in PhiUSIIL is phishing, so the model flagged real http sites.
+
+Each live page was fetched once and scored by both versions, with blocklists off. Seed 404 shares no link with the sample used to choose the models (`reports/recent_live_eval.json`):
+
+| Links first seen from October 2025 | Before | After |
+|---|---|---|
+| Ordinary sites flagged | 60 of 358 (16.8%) | **11 of 358 (3.1%, 1.7-5.4%)** |
+| Ordinary sites shown "can't verify" | 67 (18.7%) | 76 (21.2%) |
+| Phishing links flagged | 91 of 184 (49.5%) | 79 (42.9%) |
+| Phishing links called safe | 5 (2.7%) | 7 (3.8%, 1.9-7.6%) |
+| Phishing links shown "can't verify" | 88 (47.8%) | 98 (53.3%) |
+
+Fewer real sites are flagged. The cost is that more phishing links are shown as "can't verify" instead of flagged. The rise in links called safe (5 to 7) is within noise.
+
+On address alone, trained on links before October 2025 and tested on 4,419 later ones from other domains:
+
+| Candidate | AUC | Caught at 1% false alarms |
+|---|---|---|
+| Old link model | 0.712 | 4% |
+| Without `IsHTTPS`, 2023 data only | 0.759 | 23% |
+| **Without `IsHTTPS`, plus newer links (served)** | **0.815** | **36%** |
+| Also path, brand and word features | 0.889 | 49% |
+| Logistic regression on character n-grams | 0.938 | 57% |
+| Average of the last two | 0.939 | 57% |
+
+The last three score best but were **rejected**. At the same cut, on 50 well-known real pages, they flagged 2, 8 and 6, including `login.microsoftonline.com` and `accounts.google.com/signin`. The chosen one flagged none. After its final refit on all newer links it puts one over the block cut (`docs.github.io`) and one over the warn cut (`login.microsoftonline.com`). In live scans of the same 50 pages, which also read the page, wrong warnings fell from 5 to 2 (`docs.github.io` and `web.telegram.org`). The rejected models could be revisited with many more real login pages in the training data.
+
+Cautions:
+
+- "Ordinary" links come from Common Crawl and are unlabelled. A few may be bad.
+- Phishing and ordinary links come from different sources, so some of the gain may be source style. As a check, 80 OpenPhish domains from outside the training data were caught 35% of the time, up from 10%.
+- Newer phishing links are campaign-heavy (USPS and toll texts).
+- The served link model was refitted on all newer links after this test, so the test describes the method rather than that exact file.
+- The ordinary links are not published, because Common Crawl's terms do not clearly allow it. `models/` holds the trained model, `scripts/08_collect_urls.py` collects a similar set, and `scripts/09_train_url_model.py` trains it.
+
 ## What was measured and rejected
 
 Three plausible changes made things worse and were backed out; the reasoning is in the code comments so they are not retried:
@@ -66,13 +106,13 @@ The **Research findings** tab still surfaces the 2012 leakage, encoding-audit, a
 
 ## Limitations
 
-- Training pages are **2023 crawls**. Live 2026 HTML (minified homepages, JS shells) is a shifted distribution. Treat the 99.92% grouped-holdout figure as an upper bound; live re-extraction reads **96.8% accuracy / 93.5% recall / 1.1% FPR** on the links it could rate (seed 202).
+- Training pages are **2023 crawls**. Live 2026 HTML (minified homepages, JS shells) is a shifted distribution. Treat the grouped-holdout figure as an upper bound. On recent live links Sphinx reads **95.1% accuracy / 91.9% recall / 3.9% FPR** on the 368 of 542 it could rate.
 - Roughly a quarter of PhiUSIIL phishing hosts no longer resolve, so live recall is measured on a shrinking and non-random subset of the phishing class.
 - Page fetches do not execute JavaScript. SPA shells are imputed for a handful of link-count features; password / bank / pay markers are left as measured.
 - `TLDLegitimateProb` is now a shrunk P(legit|TLD), not the CSV's volume share. Rare reputable TLDs no longer look identical to phishing TLDs.
 - Free-hosting suffixes are a routing hint, not a feature, because they almost perfectly separate the PhiUSIIL classes.
-- Grouped holdout is still i.i.d. across hosts, not across time. There is no temporal holdout.
-- The served model is **not calibrated**. Holdout Brier is 0.0004 on frozen columns, but live false positives pin at *p* ≈ 1.0 and platform-hosted kits at *p* ≈ 0. Read the gauge as a score, not as a frequency.
+- The page model has no time-based test. It has only seen 2023 pages.
+- The served models are **not calibrated**. Holdout Brier is 0.0012 on frozen columns, but live false positives pin at *p* ≈ 1.0 and platform-hosted kits at *p* ≈ 0. Read the gauge as a score, not as a frequency.
 - Rate limits and the concurrency cap are process-local. Replicating the API needs a shared store (Redis) to hold across instances.
 - Unreachable hosts with a clean origin get no `url_pattern_risk` chip. Absence of a chip is not a legitimate verdict.
 - The analyst explains a scan; it does not add detection. It can only be as right as the scan it is reading, and it is a language model — the tool trail under each answer is there to be checked. A visitor Groq key transits HTTPS to this API for that request; treat the operator as trusted for the duration of the chat.

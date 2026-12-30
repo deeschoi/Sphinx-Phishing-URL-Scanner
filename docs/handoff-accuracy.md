@@ -2,6 +2,8 @@
 
 Written 2026-12-12, corrected 2026-12-29 after checking each claim against the code and data.
 
+**Status (2026-12-29):** done in PRs 11, 12 and the model PR that follows: steps 1, 2 (without PhishTank, OpenPhish or an allowlist), 3, 5 and 6, and step 4 for the link model only. Still open: retraining the page model on fresh pages. Results: [findings.md](findings.md#newer-links-december-2026).
+
 ## Trigger case
 
 `https://jumidai.com/ch` was reported as phishing. Sphinx returned **legitimate at 7.8%**.
