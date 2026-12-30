@@ -1,0 +1,85 @@
+{
+  "method": "Each page was fetched once on 2026-12-29 and scored by the old and new models, so the rows are directly comparable. Links were first seen from 2025-10-01; both model sets were trained without them. Blocklists were off. Hosts that did not resolve are excluded. The seed-303 sample was used to choose the new models; seed 404 shares no link with it and confirmed the choice.",
+  "sample_303_choosing": {
+    "phishing": {
+      "n": 132,
+      "before": {
+        "called_safe": 7,
+        "flagged": 59,
+        "cant_verify": 66
+      },
+      "after": {
+        "called_safe": 7,
+        "flagged": 52,
+        "cant_verify": 73
+      }
+    },
+    "ordinary": {
+      "n": 192,
+      "before": {
+        "called_safe": 121,
+        "flagged": 27,
+        "cant_verify": 44
+      },
+      "after": {
+        "called_safe": 140,
+        "flagged": 11,
+        "cant_verify": 41
+      }
+    }
+  },
+  "sample_404_confirming": {
+    "phishing": {
+      "n": 184,
+      "before": {
+        "called_safe": 5,
+        "flagged": 91,
+        "cant_verify": 88
+      },
+      "after": {
+        "called_safe": 7,
+        "flagged": 79,
+        "cant_verify": 98
+      }
+    },
+    "ordinary": {
+      "n": 358,
+      "before": {
+        "called_safe": 231,
+        "flagged": 60,
+        "cant_verify": 67
+      },
+      "after": {
+        "called_safe": 271,
+        "flagged": 11,
+        "cant_verify": 76
+      }
+    },
+    "phiusiil_2023_phishing": {
+      "n": 76,
+      "before": {
+        "called_safe": 2,
+        "flagged": 71,
+        "cant_verify": 3
+      },
+      "after": {
+        "called_safe": 3,
+        "flagged": 55,
+        "cant_verify": 18
+      }
+    },
+    "phiusiil_2023_legitimate": {
+      "n": 115,
+      "before": {
+        "called_safe": 97,
+        "flagged": 0,
+        "cant_verify": 18
+      },
+      "after": {
+        "called_safe": 97,
+        "flagged": 0,
+        "cant_verify": 18
+      }
+    }
+  }
+}

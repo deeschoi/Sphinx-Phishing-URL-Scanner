@@ -33,6 +33,8 @@ DATA_PATH = _path_from_env(
     ),
 )
 ARTIFACTS_DIR = _path_from_env("PHISHING_ARTIFACTS_DIR", PROJECT_ROOT / "artifacts")
+# The committed link model. scripts/09_train_url_model.py writes it.
+URL_MODEL_DIR = PROJECT_ROOT / "models"
 REPORTS_DIR = _path_from_env("PHISHING_REPORTS_DIR", PROJECT_ROOT / "reports")
 FIGURES_DIR = REPORTS_DIR / "figures"
 
@@ -408,6 +410,9 @@ PHIUSIIL_SPA_LINK_FEATURES = [
 PHIUSIIL_MINIFIED_LINE_CHARS = 20_000
 
 PHIUSIIL_MODEL_FEATURES = PHIUSIIL_URL_FEATURES + PHIUSIIL_HTML_FEATURES
+# What the page model scores. IsHTTPS is still measured and shown, but every
+# http:// row in PhiUSIIL is phishing, so as an input it flagged real http sites.
+PHIUSIIL_PAGE_FEATURES = [name for name in PHIUSIIL_MODEL_FEATURES if name != "IsHTTPS"]
 
 assert len(PHIUSIIL_MODEL_FEATURES) == 48
 assert len(set(PHIUSIIL_MODEL_FEATURES)) == 48

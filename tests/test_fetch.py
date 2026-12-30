@@ -148,7 +148,9 @@ def test_an_open_redirect_is_judged_by_where_it_landed(model, final, html):
     result = scan(url, fetch=page(url, html, final))
     assert result["verdict"] not in LOW
     # The signals describe the URL that was scored.
-    tld_prob = load_payload()["artifact"].extra.get("tld_legit_prob") or {}
+    extra = load_payload()["artifact"].extra
+    # The mirror rule scores a free-hosting page with the link model.
+    tld_prob = extra["url_tld_legit_prob" if result["url_disagreement"] else "tld_legit_prob"]
     for name, value in extract_phiusiil_url_features(final, tld_prob=tld_prob).items():
         assert result["features"][name] == pytest.approx(value), name
 

@@ -528,6 +528,15 @@ def scan(
         model_label = artifact.model_name
         metrics = artifact.metrics
 
+    # The link model has its own TLD prior, learned from newer links.
+    link_features = dict(features)
+    if link_prior := artifact.extra.get("url_tld_legit_prob"):
+        link_features["TLDLegitimateProb"] = extract_phiusiil_url_features(
+            final_url, tld_prob=link_prior
+        )["TLDLegitimateProb"]
+    if scorer is url_estimator:
+        features = link_features
+
     X = _row(features, feature_names)
     probability = float(scorer.predict_proba(X)[:, 1][0])
 
@@ -544,7 +553,7 @@ def scan(
             url_probability = probability
         else:
             page_probability = probability
-            url_row = _row(features, url_feature_names)
+            url_row = _row(link_features, url_feature_names)
             url_probability = float(url_estimator.predict_proba(url_row)[:, 1][0])
 
     url_pattern_risk = (
@@ -672,6 +681,7 @@ def scan(
     if disagreement:
         explained_estimator = url_estimator
         explained_names = url_feature_names
+        features = link_features
     else:
         explained_estimator = scorer
         explained_names = feature_names
@@ -731,11 +741,6 @@ def scan(
                 fetch_note = (
                     "The page could not be fetched. This score is from the URL string only."
                 )
-            if final_url.lower().startswith("http://"):
-                fetch_note += (
-                    " This dataset has no legitimate HTTP pages, so plain HTTP "
-                    "scores as phishing."
-                )
             notes.insert(0, fetch_note)
         else:
             notes.insert(
@@ -793,7 +798,11 @@ def scan(
             "false_positive_rate_at_warn": float(metrics.get("fpr", 0.0)),
             "warn_threshold": warn,
             "block_threshold": block,
-            "measured_on": "grouped holdout of the frozen 2023 dataset columns",
+            "measured_on": (
+                "links from October 2025 on, scored by a model trained on earlier links"
+                if scorer is url_estimator
+                else "grouped holdout of the frozen 2023 dataset columns"
+            ),
             "live_sample": artifact.extra.get("live_sample") or None,
         },
         "prediction": (

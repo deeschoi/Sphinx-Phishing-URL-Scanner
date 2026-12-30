@@ -12,9 +12,9 @@ from sklearn.base import clone
 from phishing.config import (
     ARTIFACTS_DIR,
     PHIUSIIL_HTML_FEATURES,
-    PHIUSIIL_MODEL_FEATURES,
-    PHIUSIIL_URL_FEATURES,
+    PHIUSIIL_PAGE_FEATURES,
     REPORTS_DIR,
+    URL_MODEL_DIR,
     ensure_dirs,
 )
 from phishing.data import (
@@ -24,9 +24,9 @@ from phishing.data import (
     load_phiusiil_parts,
 )
 from phishing.evaluate import best_cost_threshold, metric_dict, threshold_report
-from phishing.io import save_json
+from phishing.io import load_json, save_json
 from phishing.models import build_models
-from phishing.tuning import check_native_parity, load_payload, persist_model
+from phishing.tuning import check_native_parity, load_booster, load_payload, persist_model
 
 MODEL_NAME = "XGBoost"
 OPERATING_POINTS = {"warn": (1.0, 1.0), "block": (10.0, 1.0)}
@@ -46,12 +46,12 @@ def _fit_eval(template, X_tr, y_tr, X_te, y_te) -> tuple[Any, dict[str, Any], di
 def train_phiusiil_model(*, model_name: str = MODEL_NAME) -> dict[str, Any]:
     """Train on PhiUSIIL, evaluate on a host-grouped holdout, persist the served model.
 
-    Persists two estimators: the 48-feature page model and a URL-only fallback
-    used when HTML was not measured. Missing HTML is never scored as zeros.
+    Persists two estimators: the page model trained here, and the committed link
+    model (scripts/09) used when HTML was not measured. Missing HTML is never scored as zeros.
     """
     ensure_dirs()
     url_df, html_df, y, groups, tlds = load_phiusiil_parts()
-    features = list(PHIUSIIL_MODEL_FEATURES)
+    features = list(PHIUSIIL_PAGE_FEATURES)
 
     dummy = pd.DataFrame({"_": np.zeros(len(y))}, index=y.index)
     _, _, y_tr, y_te, _, _ = grouped_split(dummy, y, groups)
@@ -78,19 +78,18 @@ def train_phiusiil_model(*, model_name: str = MODEL_NAME) -> dict[str, Any]:
     warn = thresholds["warn"]["threshold"]
     block = max(thresholds["block"]["threshold"], warn)
 
-    url_cols = list(PHIUSIIL_URL_FEATURES)
-    _, url_metrics, url_thresholds = _fit_eval(
-        template, X_tr[url_cols], y_tr, X_te[url_cols], y_te
-    )
-    url_warn = url_thresholds["warn"]["threshold"]
-    url_block = max(url_thresholds["block"]["threshold"], url_warn)
+    # The link model learned from newer links that cannot all be published, so it
+    # is committed ready-made and only packaged here.
+    url_model = load_json(URL_MODEL_DIR / "url_model.json")
+    url_cols = list(url_model["features"])
+    url_metrics, url_thresholds = url_model["metrics"], url_model["thresholds"]
+    url_served = load_booster(URL_MODEL_DIR / "url.ubj", url_cols)
 
     served_metrics = dict(metrics)
     served_metrics["recall"] = thresholds["warn"]["recall"]
     served_metrics["fpr"] = thresholds["warn"]["fpr"]
 
     served = clone(template).fit(X, y)
-    url_served = clone(template).fit(X[url_cols], y)
 
     importances = {}
     raw_imp = getattr(served, "feature_importances_", None)
@@ -102,16 +101,11 @@ def train_phiusiil_model(*, model_name: str = MODEL_NAME) -> dict[str, Any]:
                 key=lambda row: -row[1],
             )
         }
-    url_importances = {}
-    raw_url_imp = getattr(url_served, "feature_importances_", None)
-    if raw_url_imp is not None:
-        url_importances = {
-            name: float(score)
-            for name, score in sorted(
-                zip(url_cols, raw_url_imp, strict=True),
-                key=lambda row: -row[1],
-            )
-        }
+    gain = url_served.get_booster().get_score(importance_type="gain")
+    url_importances = {
+        name: float(score) / sum(gain.values())
+        for name, score in sorted(gain.items(), key=lambda row: -row[1])
+    }
     extra = {
         "fpr_threshold": block,
         "operating_points": thresholds,
@@ -119,8 +113,9 @@ def train_phiusiil_model(*, model_name: str = MODEL_NAME) -> dict[str, Any]:
         "tld_legit_prob": tld_prob,
         "html_fill": html_fill,
         "url_features": url_cols,
-        "url_threshold": url_warn,
-        "url_fpr_threshold": url_block,
+        "url_tld_legit_prob": url_model["tld_legit_prob"],
+        "url_threshold": url_model["warn"],
+        "url_fpr_threshold": url_model["block"],
         "url_metrics": url_metrics,
         "url_operating_points": url_thresholds,
         "grouping": "hostname",
@@ -135,7 +130,7 @@ def train_phiusiil_model(*, model_name: str = MODEL_NAME) -> dict[str, Any]:
             "URLSimilarityIndex",
             "URLCharProb",
         ],
-        "https_encoding": "IsHTTPS scheme bit; not 2012 SSLfinal_State",
+        "https_encoding": "IsHTTPS is measured and shown but is not a model input",
         "limitation": (
             "PhiUSIIL phishing rows are thin HTML shells, so page-richness "
             "features nearly separate the classes on the frozen table. The "
@@ -143,28 +138,28 @@ def train_phiusiil_model(*, model_name: str = MODEL_NAME) -> dict[str, Any]:
             "www as a subdomain, extra special character, or path/slash leak, "
             "and never scores placeholder zeros as a kit. The held-out numbers "
             "here are measured on the frozen 2023 columns and do not transfer "
-            "to live 2026 scans: on a 240-host live sample (scripts/07, seed "
-            "202) the scanner reads 96.8% accuracy, 93.5% recall, 1.1% FPR on "
-            "the links it rated, with 85 of 240 left unrated. TLDLegitimateProb is a "
+            "to live 2026 scans: on 542 live links first seen from October 2025 "
+            "the scanner flagged 43% of phishing links and 3.1% of ordinary "
+            "ones, called 3.8% of phishing links safe, and could not verify "
+            "the rest. TLDLegitimateProb is a "
             "Bayesian-shrunk P(legit|TLD) fit on the training split (not the "
             "CSV's P(TLD|legit) volume share). Free hosting suffixes carry "
             "22,478 phishing rows against 1 legitimate row and are kept out "
             "of the feature set; they gate a mirror disagreement rule so a "
             "platform-hosted kit cannot hide behind rich platform HTML."
         ),
+        # reports/recent_live_eval.json: links the evaluated models had not seen.
         "live_sample": {
-            "script": "scripts/07_live_sample_eval.py",
-            "seed": 202,
-            "n_per_class": 120,
-            "accuracy": 0.968,
-            "recall": 0.935,
-            "false_positive_rate": 0.011,
-            "precision": 0.983,
-            "unrated_hosts": 85,
+            "accuracy": 0.951,
+            "recall": 0.919,
+            "false_positive_rate": 0.039,
+            "precision": 0.878,
+            "unrated_hosts": 174,
             "note": (
-                "Live re-extraction over the network, not the frozen CSV. "
-                "Rated hosts only; dead hosts and links that could not be "
-                "verified are not rated."
+                "Measured on 542 live links first seen from October 2025: 184 "
+                "phishing and 358 ordinary. The rates cover the 368 links that "
+                "got a rating. The other 174 could not be verified, including "
+                "98 of the phishing links."
             ),
         },
     }
@@ -175,7 +170,7 @@ def train_phiusiil_model(*, model_name: str = MODEL_NAME) -> dict[str, Any]:
         metrics=served_metrics,
         model_name=model_name,
         notes=(
-            "PhiUSIIL 48-feature model plus URL-only fallback. Host-grouped "
+            "PhiUSIIL page model plus a URL-only link model. Host-grouped "
             "holdout; refitted on the full table. URL features recomputed so "
             "www is not a class leak (subdomain, special-char count, or path). "
             "Missing HTML is not filled with zeros. At scan time the two "
@@ -192,7 +187,7 @@ def train_phiusiil_model(*, model_name: str = MODEL_NAME) -> dict[str, Any]:
     # Prove they score the holdout identically before anything ships.
     parity = check_native_parity(
         load_payload(path),
-        {"estimator": (served, X_te), "url_estimator": (url_served, X_te[url_cols])},
+        {"estimator": (served, X_te)},
     )
     save_json(tld_prob, ARTIFACTS_DIR / "tld_legit_prob.json")
     save_json(html_fill, ARTIFACTS_DIR / "html_fill.json")
@@ -212,6 +207,8 @@ def train_phiusiil_model(*, model_name: str = MODEL_NAME) -> dict[str, Any]:
         "thresholds": thresholds,
         "url_only": {
             "features": url_cols,
+            "trained_at": url_model["trained_at"],
+            "evaluation": url_model["evaluation"],
             "metrics": url_metrics,
             "thresholds": url_thresholds,
             "feature_importances": url_importances,
