@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import random
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -217,6 +218,10 @@ def _unrated_url_risk(rows: list[dict]) -> dict:
         "n_unrated_phishing": len(phishing_unrated),
         "url_pattern_risk": counts,
     }
+
+
+# Blocklists may already hold the test links, so score the model alone by default.
+os.environ.setdefault("SPHINX_REPUTATION", "0")
 
 
 def main() -> None:

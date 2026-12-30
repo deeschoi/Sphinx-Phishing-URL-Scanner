@@ -29,6 +29,7 @@ import requests
 
 from phishing.config import PHIUSIIL_FEATURE_LABELS, REPORTS_DIR
 from phishing.io import load_json, to_jsonable
+from phishing.reputation import clean_payload
 from phishing.settings import (
     GROQ_BASE_URL,
     GROQ_MAX_TOOL_STEPS,
@@ -101,7 +102,8 @@ _VERDICTS = frozenset(
 )
 _REASON_CODES = frozenset(
     {"connection", "blocked", "http_error", "timeout", "tls", "other",
-     "models_disagree", "redirected", "not_html"}
+     "models_disagree", "redirected", "not_html", "new_domain",
+     "listing_expired"}
 )
 _RISKS = frozenset({"legitimate", "probably safe", "suspicious", "phishing"})
 _REACHABILITY = frozenset({"resolved", "unreachable", "fetch_failed", "not_probed"})
@@ -262,6 +264,7 @@ def _normalise_scan(result: Any) -> dict[str, Any]:
         "final_url": _clip_text(src.get("final_url"), 2048),
         "verdict": _vocab(src.get("verdict"), _VERDICTS),
         "verdict_reason": _normalise_reason(src.get("verdict_reason")),
+        "reputation": clean_payload(src.get("reputation")),
         "risk": _vocab(src.get("risk"), _RISKS),
         "url_pattern_risk": _vocab(src.get("url_pattern_risk"), _RISKS),
         "probability": _unit_interval(src.get("probability")),
@@ -439,6 +442,17 @@ def briefing(result: dict[str, Any]) -> str:
             f"Why it could not be verified ({reason['code']}): "
             f"{_as_data(reason['text'], 400)}"
         )
+    reputation = result.get("reputation")
+    if reputation:
+        lines.append(
+            "Reputation checks (outside sources, not part of the model score): "
+            f"on a blocklist: {reputation['listed']} | domain age in days: "
+            f"{_metric(reputation['domain_age_days'])}"
+        )
+        lines.extend(
+            f"- {source['label']}: {source['status']}, {_as_data(source['detail'])}"
+            for source in reputation["sources"]
+        )
     notes = result.get("notes") or []
     if notes:
         lines.append(
@@ -502,6 +516,12 @@ your read. Do not introduce new facts in Commentary that are not in Findings or 
 tool output. No preamble and no restating the question.
 7. SHAP values are log-odds contributions away from the model's average \
 prediction, not percentages of the verdict. Do not describe them as percentages.
+8. If the briefing says the link is on a blocklist, the `phishing` verdict comes \
+from that listing, not from the model score: lead with who lists it, and hedge \
+("suspected", "may be"), because lists contain mistakes. Write "Advisory \
+provided by Google" only next to a Google Safe Browsing listing. A `clear`, \
+`skipped`, or `error` check and an old domain are never evidence that a link is \
+safe, and a `note` is only a weak hint.
 
 If the user asks about something unrelated to this scan, phishing, or how \
 Sphinx works, say that is outside what you can help with here."""
@@ -914,6 +934,7 @@ class ScanTools:
             "final_url": fresh.get("final_url"),
             "verdict": fresh.get("verdict"),
             "verdict_reason": fresh.get("verdict_reason"),
+            "reputation": fresh.get("reputation"),
             "risk": fresh.get("risk"),
             "probability": fresh.get("probability"),
             "url_only": fresh.get("url_only"),
