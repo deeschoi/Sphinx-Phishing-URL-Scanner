@@ -132,7 +132,7 @@ def _operating_point(
     metrics = artifact.extra.get("url_metrics") if prefix else artifact.metrics
     metrics = metrics or {}
     return {
-        "threshold": float(report.get("threshold", threshold)),
+        "threshold": threshold,
         "recall": float(report.get("recall", metrics.get("recall", 0.0))),
         "false_positive_rate": float(report.get("fpr", metrics.get("fpr", 0.0))),
     }
@@ -530,7 +530,8 @@ def scan(
 
     # The link model has its own TLD prior, learned from newer links.
     link_features = dict(features)
-    if link_prior := artifact.extra.get("url_tld_legit_prob"):
+    link_prior = artifact.extra.get("url_tld_legit_prob") or tld_prob
+    if link_prior is not tld_prob:
         link_features["TLDLegitimateProb"] = extract_phiusiil_url_features(
             final_url, tld_prob=link_prior
         )["TLDLegitimateProb"]
@@ -574,7 +575,7 @@ def scan(
     # Two disagreement directions, both gated so they cannot undo each other.
     #
     # Drift rescue (page high, URL clean): the page model's top weights
-    # (NoOfExternalRef 57%, LineOfCode 10%, NoOfSelfRef 9%) drifted between the
+    # (NoOfExternalRef 66%, LineOfCode 9%, NoOfSelfRef 7%) drifted between the
     # 2023 crawl and 2026 markup, so a rich homepage can pin at p ≈ 1.0.
     # Excludes free-hosting suffixes (a kit on firebaseapp.com has a clean
     # origin by construction) and kit-shaped paths (a compromised domain
@@ -612,6 +613,12 @@ def scan(
         disagreement_kind = "platform"
         probability = url_probability
         model_label = f"{artifact.model_name} (URL disagreement)"
+    if disagreement:
+        # The score on screen is now the link model's, so read it, explain it
+        # and report on it with the link model's own cuts and features.
+        scorer, feature_names, features = url_estimator, url_feature_names, link_features
+        warn, block = url_warn, url_block
+        metrics = artifact.extra.get("url_metrics") or artifact.metrics
 
     risk = _risk(probability, warn, block)
     # A low band is only worth reporting when the check behind it completed.
@@ -621,7 +628,7 @@ def scan(
         if probe.status == "fetch_failed":
             verdict_reason = _fetch_reason(probe, kit_path)
         elif _forwarded_elsewhere(
-            normalised, final_url, url_estimator, url_feature_names, tld_prob, url_block
+            normalised, final_url, url_estimator, url_feature_names, link_prior, url_block
         ):
             verdict_reason = {
                 "code": "redirected",
@@ -629,6 +636,15 @@ def scan(
                     "The link's own address raises a warning, but it forwarded the check "
                     "to a different site; phishing links sometimes do this to scanners. "
                     "This does not clear the link or prove phishing."
+                ),
+            }
+        elif disagreement_kind == "drift" and risk == "probably safe":
+            verdict_reason = {
+                "code": "models_disagree",
+                "text": (
+                    "The page content resembles known phishing, and the address alone is "
+                    "not clean enough to rule it out. This does not clear the link or "
+                    "prove phishing."
                 ),
             }
         elif disagreement_kind == "drift" and features.get("HasPasswordField") == 1:
@@ -674,27 +690,17 @@ def scan(
         verdict = "unverified" if verdict_reason is not None else risk
     warning_map = _warning_by_feature(warnings)
 
-    # SHAP must explain the number on screen. Before the disagreement rule
-    # switched the scorer, explanations were still computed on the page
-    # estimator, so the bars cited page-richness while the gauge showed a
-    # URL-string probability.
-    if disagreement:
-        explained_estimator = url_estimator
-        explained_names = url_feature_names
-        features = link_features
-    else:
-        explained_estimator = scorer
-        explained_names = feature_names
-    explained_X = _row(features, explained_names)
+    # SHAP must explain the number on screen, which may be the link model's.
+    explained_X = _row(features, feature_names)
 
     signals: list[dict[str, Any]] = []
     try:
         from phishing.explain import shap_values
 
         _, values = shap_values(
-            explained_estimator, explained_X, feature_names=explained_names
+            scorer, explained_X, feature_names=feature_names
         )
-        signals = _signals(explained_names, values[0], features, warning_map)
+        signals = _signals(feature_names, values[0], features, warning_map)
     except Exception as exc:  # noqa: BLE001
         signals = []
         shap_error = f"SHAP unavailable: {exc}"

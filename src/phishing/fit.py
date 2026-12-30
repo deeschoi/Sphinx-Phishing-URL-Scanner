@@ -139,7 +139,7 @@ def train_phiusiil_model(*, model_name: str = MODEL_NAME) -> dict[str, Any]:
             "and never scores placeholder zeros as a kit. The held-out numbers "
             "here are measured on the frozen 2023 columns and do not transfer "
             "to live 2026 scans: on 542 live links first seen from October 2025 "
-            "the scanner flagged 43% of phishing links and 3.1% of ordinary "
+            "the scanner flagged 43% of phishing links and 2.0% of ordinary "
             "ones, called 3.8% of phishing links safe, and could not verify "
             "the rest. TLDLegitimateProb is a "
             "Bayesian-shrunk P(legit|TLD) fit on the training split (not the "
@@ -150,16 +150,17 @@ def train_phiusiil_model(*, model_name: str = MODEL_NAME) -> dict[str, Any]:
         ),
         # reports/recent_live_eval.json: links the evaluated models had not seen.
         "live_sample": {
-            "accuracy": 0.951,
+            "accuracy": 0.962,
             "recall": 0.919,
-            "false_positive_rate": 0.039,
-            "precision": 0.878,
-            "unrated_hosts": 174,
+            "false_positive_rate": 0.025,
+            "precision": 0.919,
+            "unrated_hosts": 178,
             "note": (
                 "Measured on 542 live links first seen from October 2025: 184 "
-                "phishing and 358 ordinary. The rates cover the 368 links that "
-                "got a rating. The other 174 could not be verified, including "
-                "98 of the phishing links."
+                "phishing and 358 ordinary. The rates cover the 364 links that "
+                "got a rating. The other 178 could not be verified, including "
+                "98 of the phishing links. The link model has since also "
+                "learned from later links."
             ),
         },
     }

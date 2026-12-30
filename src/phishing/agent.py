@@ -424,7 +424,7 @@ def briefing(result: dict[str, Any]) -> str:
     ]
     if live:
         lines.append(
-            "Live-sample performance of this model (the number that describes what "
+            "Live-sample performance of this version (the number that describes what "
             f"a user actually gets): accuracy {_metric(live.get('accuracy'))}, recall "
             f"{_metric(live.get('recall'))}, false-positive rate "
             f"{_metric(live.get('false_positive_rate'))}, with "
@@ -492,7 +492,7 @@ thing, and on the live sample this model still clears some links \
 labelled phishing.
 3. Distinguish the two accuracy numbers whenever accuracy comes up. The \
 held-out figure (~99.9%) is measured on frozen 2023 dataset columns. The live \
-figure (~95% accuracy, 92% recall, on links it could rate) comes from links \
+figure (~96% accuracy, 92% recall, on links it could rate) comes from links \
 first seen since October 2025, about half of the phishing ones could not be \
 rated, and that is what a scan of a real URL gets.
 4. If the verdict was withheld (`unreachable`, `not_probed`) or the scan was \
@@ -825,12 +825,12 @@ class ScanTools:
             caveats.append(
                 "This is the URL scheme bit (http vs https). No TLS handshake is made "
                 "and no certificate is inspected. A site with a self-signed cert still "
-                "scores 1. The training table has almost no legitimate http:// rows, so "
-                "plain-HTTP sites score as phishing structurally."
+                "scores 1. It is measured but "
+                "neither model scores it, because most phishing now uses https."
             )
         elif name == "NoOfExternalRef":
             caveats.append(
-                "The #1 feature by importance (57% of page-model weight). It drifted "
+                "The #1 feature by importance (66% of page-model weight). It drifted "
                 "between the 2023 training crawl and 2026 markup: modern CDN-heavy "
                 "homepages score high here, which is the primary cause of the "
                 "page/URL disagreement rule firing."
