@@ -333,3 +333,43 @@ def test_neither_model_reads_the_scheme():
         pytest.skip("no trained model")
     assert "IsHTTPS" not in payload["estimator"].feature_names
     assert "IsHTTPS" not in payload["url_estimator"].feature_names
+
+
+def _ok_probe(**overrides) -> LiveProbe:
+    return LiveProbe(
+        status="resolved", dns_ok=True, page_fetched=True, tls_inspected=True,
+        status_code=200, **overrides,
+    )
+
+
+@pytest.mark.parametrize(
+    ("url_probability", "verdict"),
+    [(0.05, "legitimate"), (0.3, "unverified")],
+)
+def test_a_drift_rescue_is_judged_by_the_link_cuts(monkeypatch, url_probability, verdict):
+    """0.3 is over the page cut here but under the link cut: neither phishing nor clean."""
+    from phishing import scanner
+
+    _patch_scan(monkeypatch, _ok_probe(), 0.99, url_probability)
+    artifact = scanner._loaded_payload()["artifact"]
+    artifact.threshold = 0.2
+    result = scan("https://example.com")
+    assert result["url_disagreement"] is True
+    assert result["verdict"] == verdict
+    assert result["threshold"] == artifact.extra["url_threshold"]
+
+
+def test_the_redirect_check_uses_the_link_models_prior(monkeypatch):
+    from phishing import scanner
+
+    probe = _ok_probe(final_url="https://landing.net/")
+    _patch_scan(monkeypatch, probe)
+    scanner._loaded_payload()["artifact"].extra.update(
+        tld_legit_prob={"com": 0.9}, url_tld_legit_prob={"com": 0.1, "net": 0.1}
+    )
+    seen = []
+    monkeypatch.setattr(
+        scanner, "_forwarded_elsewhere", lambda *args: seen.append(args[4]) or False
+    )
+    scan("https://example.com")
+    assert seen == [{"com": 0.1, "net": 0.1}]

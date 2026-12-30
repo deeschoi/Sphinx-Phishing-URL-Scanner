@@ -1,5 +1,5 @@
 {
-  "method": "Each page was fetched once on 2026-12-29 and scored by the old and new models, so the rows are directly comparable. Links were first seen from 2025-10-01; both model sets were trained without them. Blocklists were off. Hosts that did not resolve are excluded. The seed-303 sample was used to choose the new models; seed 404 shares no link with it and confirmed the choice.",
+  "method": "Each page was fetched once on 2026-12-29 and scored by the old and new models, so the rows are directly comparable. Links were first seen from 2025-10-01; both model sets were trained without them. Blocklists were off. Hosts that did not resolve are excluded. Seed 303 was used to choose between versions. Seeds 404 and 505 share no link with it or each other. Nearly all of these links are also in the 4,419-link test that picked the link model. The 'after' rows include a scanner fix made after 303 and 404 were first scored; 505 was fetched after it.",
   "sample_303_choosing": {
     "phishing": {
       "n": 132,
@@ -10,8 +10,8 @@
       },
       "after": {
         "called_safe": 7,
-        "flagged": 52,
-        "cant_verify": 73
+        "flagged": 51,
+        "cant_verify": 74
       }
     },
     "ordinary": {
@@ -22,9 +22,9 @@
         "cant_verify": 44
       },
       "after": {
-        "called_safe": 140,
-        "flagged": 11,
-        "cant_verify": 41
+        "called_safe": 141,
+        "flagged": 9,
+        "cant_verify": 42
       }
     }
   },
@@ -51,8 +51,8 @@
       },
       "after": {
         "called_safe": 271,
-        "flagged": 11,
-        "cant_verify": 76
+        "flagged": 7,
+        "cant_verify": 80
       }
     },
     "phiusiil_2023_phishing": {
@@ -79,6 +79,47 @@
         "called_safe": 97,
         "flagged": 0,
         "cant_verify": 18
+      }
+    }
+  },
+  "sample_505_confirming": {
+    "ordinary": {
+      "n": 305,
+      "before": {
+        "called_safe": 198,
+        "flagged": 33,
+        "cant_verify": 74
+      },
+      "after": {
+        "called_safe": 220,
+        "flagged": 9,
+        "cant_verify": 76
+      }
+    },
+    "phiusiil_2023_phishing": {
+      "n": 69,
+      "before": {
+        "called_safe": 5,
+        "flagged": 52,
+        "cant_verify": 12
+      },
+      "after": {
+        "called_safe": 8,
+        "flagged": 42,
+        "cant_verify": 19
+      }
+    },
+    "phiusiil_2023_legitimate": {
+      "n": 114,
+      "before": {
+        "called_safe": 92,
+        "flagged": 1,
+        "cant_verify": 21
+      },
+      "after": {
+        "called_safe": 92,
+        "flagged": 0,
+        "cant_verify": 22
       }
     }
   }
