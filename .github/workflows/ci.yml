@@ -138,7 +138,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install pip-audit
-          pip-audit -r requirements.txt
+          # No fixed release exists yet, and Sphinx never reaches either flaw.
+          # Drop each line once a fix ships.
+          # CVE-2026-92786 (lightgbm): needs a crafted model file; we load none.
+          # CVE-2026-137940 (pillow, via matplotlib): needs ImageMath on a crafted image.
+          pip-audit -r requirements.txt \
+            --ignore-vuln CVE-2026-92786 \
+            --ignore-vuln CVE-2026-137940
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
