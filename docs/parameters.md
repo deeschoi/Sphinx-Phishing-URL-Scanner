@@ -11,7 +11,7 @@ Numbers and names the scanner actually uses. How they are extracted: [methodolog
 | Redirects | 8, followed by hand; each hop re-validated |
 | Schemes | `http` / `https` only |
 
-`--tier A` is URL-string only (no network). `B` fetches HTML. `full` (default) is what the website uses.
+`--tier A` is URL-string only (no network, no reputation lookups). `B` fetches HTML. `full` (default) is what the website uses.
 
 ## Verdicts
 
@@ -19,13 +19,13 @@ Bands are derived from the warn/block cuts the model ships with. `probably safe`
 
 | Verdict | Meaning |
 |---|---|
-| **phishing** | Score at or above the block threshold. Treat the link as hostile. |
+| **phishing** | Score at or above the block threshold, or the link is on a blocklist (`reputation.listed`). Treat the link as hostile. |
 | **suspicious** | Score at or above the warn threshold, below block. |
 | **probably safe** | Live page, score below warn but not in the lowest band. |
 | **legitimate** | Live page, lowest band. The model found no phishing signals — not a clearance to type a password. |
-| **unreachable** | The hostname did not resolve. No live-site rating. |
+| **unreachable** | The hostname did not resolve. No live-site rating, unless the link is listed. |
 | **not_probed** | Offline scan (`--tier A`). No live-site rating. Shown in the UI as **not rated**. |
-| **unverified** | Shown as **can't verify**. A low band the check could not back up (the page was not fetched, or the URL and page models disagree). Not a clearance. `risk` and `prediction` are null; `probability` keeps the model score. |
+| **unverified** | Shown as **can't verify**. A low band the check could not back up (see `verdict_reason`). Not a clearance. `risk` and `prediction` are null; `probability` keeps the model score. |
 
 A failed fetch is still scored by the URL-only model, with a note that the page was not measured. A low band from it becomes `unverified`; a suspicious or phishing band is shown as-is.
 
@@ -43,7 +43,23 @@ Set exactly when the verdict is `unverified`, otherwise `null`. `text` is one or
 | `not_html` | 2xx with an empty body or a non-HTML `Content-Type` |
 | `other` | Any other fetch failure, including a page that could not be parsed |
 | `redirected` | The pasted URL alone is at or above the URL block cut or has a kit-shaped path, is not a known shortener, and forwarded to a different registered domain |
+| `new_domain` | The domain was registered under 30 days ago and the band was otherwise `legitimate` or `probably safe` |
+| `listing_expired` | A stored scan whose verdict rested on a Safe Browsing listing that is now too old to show |
 | `models_disagree` | Page measured; the URL string is at or above the URL block cut, the page is below warn, and the host is not a free-hosting platform. Also: the drift rescue would give a low band on a page with a password field |
+
+## reputation
+
+`null` when `SPHINX_REPUTATION=0` or the scan is offline; absent on older stored scans.
+
+| Field | Value |
+|---|---|
+| `sources[]` | `{ name, label, status, detail }`. `name` is `safe_browsing`, `urlhaus` or `rdap`; `detail` is one sentence written by Sphinx, never third-party text |
+| `sources[].status` | `match` (exact listing), `note` (weaker hint: URLhaus lists only the host or an offline URL; for `rdap`, a domain under 30 days old), `clear` (checked, not listed), `skipped` (no key or not applicable), `error` (timeout or failure) |
+| `domain_age_days` | Integer, or `null` when unknown |
+| `own_verdict` | Only when `listed`: the verdict fields Sphinx reached without the listing |
+| `listed` | `true` when any source is a `match`; the verdict is then `phishing` |
+
+`clear`, `skipped`, `error` and an old domain never lower risk. The batch CSV's last column, `blocklisted`, is `yes`, `no`, or blank when no blocklist answered.
 
 Served cuts (from `reports/06_model_card.json`):
 
@@ -80,6 +96,7 @@ Free-hosting suffixes and kit-shaped paths are routing hints, not features. See 
 ## What a result contains
 
 - Verdict, probability, and a one-line rationale.
+- Reputation checks and domain age (`reputation`).
 - Top SHAP contributors (log-odds, not percentages), flagged when a feature was not actually measured.
 - Scan coverage: reachability, DNS, page download, HTTP status, redirects followed, whether the landing page was HTTPS (scheme only — no certificate is parsed), and how many of the 48 features were used.
 - Model reliability: grouped-holdout accuracy / AUROC vs the live-sample figures in [findings.md](findings.md).

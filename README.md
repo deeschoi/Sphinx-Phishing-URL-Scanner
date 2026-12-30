@@ -18,7 +18,23 @@ How a scan is extracted, what the numbers mean, and live vs holdout results: **[
 
 ## What Sphinx can do
 
-A scan is not a blocklist lookup. Sphinx measures the URL string and, when it can, the HTML of the landing page, then scores those 48 features with XGBoost. Private and metadata addresses are refused before a socket is opened. The page model is used when HTML was measured; a URL-only fallback is used when it was not. SHAP bars explain whichever number is on screen.
+The score comes from a model; blocklist and domain-age checks sit beside it (see [Reputation checks](#reputation-checks)). Sphinx measures the URL string and, when it can, the HTML of the landing page, then scores those 48 features with XGBoost. Private and metadata addresses are refused before a socket is opened. The page model is used when HTML was measured; a URL-only fallback is used when it was not. SHAP bars explain whichever number is on screen.
+
+### Reputation checks
+
+Alongside the page fetch, a scan asks outside services about the link. They run on the pasted URL and on where it redirects, and this is what is sent:
+
+| Service | What it receives | Key |
+|---|---|---|
+| Google Safe Browsing | Short hash prefixes of the URL, never the URL itself | `SAFE_BROWSING_API_KEY` |
+| URLhaus (abuse.ch) | The URL without its query, fragment, `;` parameters or `user:password@`; if that is not listed, the host name too. The rest of the path is sent as it is | `URLHAUS_AUTH_KEY` |
+| RDAP (via rdap.org, then the registry) | The registered domain only, for its age. Skipped for IP addresses and free-hosting suffixes | none |
+
+Both keys are optional; a source without its key is shown as "not checked". The Safe Browsing and URLhaus free tiers are for non-commercial use only. Set `SPHINX_REPUTATION=0` to send nothing to any of the three.
+
+A listing makes the verdict `phishing`. Not being listed, an old domain, or a lookup that failed never lowers the risk and does not mean a link is safe.
+
+Safe Browsing notice: Google works to provide the most accurate and up-to-date information about unsafe web resources. However, Google cannot guarantee that its information is comprehensive and error-free: some risky sites may not be identified, and some safe sites may be identified in error. [Advisory provided by Google](https://developers.google.com/safe-browsing/v4/advisory).
 
 The web app has five sections:
 
@@ -80,7 +96,7 @@ Compose publishes `127.0.0.1:8000` on the host, but inside the container the pee
 ```bash
 phishing scan https://example.com
 phishing scan --json https://example.com     # full payload
-phishing scan --tier A https://example.com   # URL string only, no network fetch
+phishing scan --tier A https://example.com   # URL string only, no network
 # equivalent: python run.py scan https://example.com
 ```
 
@@ -94,6 +110,9 @@ phishing scan --tier A https://example.com   # URL string only, no network fetch
 | --- | --- | --- |
 | `SPHINX_API_KEY` | unset | Optional `X-API-Key` on scan/chat/history/stats. A key baked into the UI is not auth |
 | `SPHINX_ALLOW_ANONYMOUS` | `loopback` | Who may call those routes with no key: `loopback`, `private`, `1`/`all`, `0`/`never`. The public site sets `1` |
+| `SPHINX_REPUTATION` | `1` | [Reputation checks](#reputation-checks). `0` switches all of them off |
+| `SAFE_BROWSING_API_KEY` | unset | Google Safe Browsing lookups. Non-commercial use only |
+| `URLHAUS_AUTH_KEY` | unset | URLhaus lookups. Free tier is non-commercial |
 | `GROQ_API_KEY` | unset | Optional local fallback. The public site omits it; visitors send `X-Groq-Api-Key` |
 | `PHISHING_DATABASE_URL` | SQLite under `data/` | Scan telemetry. Compose `--profile postgres` points this at Postgres. The public site uses Neon |
 | `SPHINX_JOB_WORKERS` | same as `SPHINX_SCAN_MAX_CONCURRENT` | In-flight async scan jobs |
