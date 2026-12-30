@@ -23,6 +23,7 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY pyproject.toml README.md ./
 COPY datasets/ ./datasets/
+COPY models/ ./models/
 COPY src/ ./src/
 COPY scripts/ ./scripts/
 RUN pip install . --no-deps

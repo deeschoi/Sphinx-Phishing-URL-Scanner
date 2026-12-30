@@ -314,6 +314,7 @@ def _normalise_scan(result: Any) -> dict[str, Any]:
                 "false_positive_rate": _as_optional_float(live_in.get("false_positive_rate")),
                 "n_per_class": _as_optional_int(live_in.get("n_per_class")),
                 "unrated_hosts": _as_optional_int(live_in.get("unrated_hosts")),
+                "note": _clip_text(live_in.get("note"), 400),
             }
             if live_in
             else {},
@@ -426,13 +427,13 @@ def briefing(result: dict[str, Any]) -> str:
             "Live-sample performance of this model (the number that describes what "
             f"a user actually gets): accuracy {_metric(live.get('accuracy'))}, recall "
             f"{_metric(live.get('recall'))}, false-positive rate "
-            f"{_metric(live.get('false_positive_rate'))}, on "
-            f"{_metric(live.get('n_per_class'))} hosts "
-            f"per class with {_metric(live.get('unrated_hosts'))} hosts left unrated "
-            "(dead, or not checkable)."
+            f"{_metric(live.get('false_positive_rate'))}, with "
+            f"{_metric(live.get('unrated_hosts'))} links left unrated "
+            f"(dead, or not checkable). {_as_data(live.get('note'), 400)}"
         )
+    measured_on = quality.get("measured_on") or "frozen 2023 dataset columns"
     lines.append(
-        "Held-out numbers from training (frozen 2023 dataset columns, NOT live "
+        f"Held-out numbers from training ({_as_data(measured_on)}, NOT live "
         f"performance): accuracy {_metric(quality.get('accuracy'))}, AUROC "
         f"{_metric(quality.get('auroc'))}."
     )
@@ -491,17 +492,19 @@ thing, and on the live sample this model still clears some links \
 labelled phishing.
 3. Distinguish the two accuracy numbers whenever accuracy comes up. The \
 held-out figure (~99.9%) is measured on frozen 2023 dataset columns. The live \
-figure (~96.8% accuracy, 93.5% recall, on links it could rate) is the same \
-model re-extracting features over the network, and that is what a scan of a real URL gets.
+figure (~95% accuracy, 92% recall, on links it could rate) comes from links \
+first seen since October 2025, about half of the phishing ones could not be \
+rated, and that is what a scan of a real URL gets.
 4. If the verdict was withheld (`unreachable`, `not_probed`) or the scan was \
 URL-only, lead with that. A URL-string score is not a judgment of a live site. \
 If the verdict is `unverified` (shown as "can't verify"), lead with that and \
 explain the reason given. Never call such a link safe or phishing.
 5. Known weaknesses, which you should raise when they are relevant rather than \
-waiting to be asked: the training table has almost no legitimate `http://` \
-rows, so plain HTTP scores as phishing structurally; `TLDLegitimateProb` is a \
+waiting to be asked: `IsHTTPS` is measured but is not a model input, because \
+most phishing now uses https; the link score reads only the site address, never \
+the path; `TLDLegitimateProb` is a \
 per-TLD legitimate rate, so a TLD whose training population is phishing-heavy \
-(`.app` 0.026, `.xyz` 0.035) still pushes the URL-string score up on its own, \
+(such as `.top`) still pushes the URL-string score up on its own, \
 whatever the individual site is; phishing kits hosted on trusted platforms \
 (firebaseapp.com, web.app, workers.dev) are the model's main live blind spot \
 because their platform HTML looks rich.

@@ -294,8 +294,8 @@ def test_rationale_cites_only_features_that_support_the_verdict():
     assert "Domain appears in the title" not in text
 
 
-def test_plain_http_is_phishing_when_fetch_times_out():
-    """neverssl.com is the HTTP demo chip. PhiUSIIL has no legitimate HTTP rows."""
+def test_plain_http_alone_is_not_phishing_when_fetch_times_out():
+    """neverssl.com is the HTTP demo chip. Real sites still use http."""
     from phishing.features.fetch import FetchResult
     from phishing.tuning import load_payload
 
@@ -319,11 +319,17 @@ def test_plain_http_is_phishing_when_fetch_times_out():
     )
     result = scan("http://neverssl.com", tier="B", fetch=failed)
     assert result["url_only"] is True
-    assert result["verdict"] == "phishing"
-    assert result["risk"] == "phishing"
-    assert result["probability"] > 0.9
-    assert "fetch_failed" not in result["verdict"]
-    notes = " ".join(result.get("notes") or [])
-    assert "could not be fetched" in notes
-    assert "plain HTTP" in notes
-    assert "ReadTimeout" not in notes
+    assert result["verdict"] == "unverified"
+    assert result["verdict_reason"]["code"] == "timeout"
+    assert "ReadTimeout" not in " ".join(result["notes"]) + result["rationale"]
+
+
+def test_neither_model_reads_the_scheme():
+    from phishing.tuning import load_payload
+
+    try:
+        payload = load_payload()
+    except FileNotFoundError:
+        pytest.skip("no trained model")
+    assert "IsHTTPS" not in payload["estimator"].feature_names
+    assert "IsHTTPS" not in payload["url_estimator"].feature_names

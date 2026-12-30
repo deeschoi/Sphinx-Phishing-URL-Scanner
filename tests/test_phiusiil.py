@@ -525,15 +525,16 @@ def test_platform_hosts_still_carry_the_tld_prior_leak():
         assert tld_prob["app"] > 0.02
 
     feature_names = list(artifact.extra.get("url_features") or PHIUSIIL_URL_FEATURES)
+    link_prior = artifact.extra["url_tld_legit_prob"]
 
     def _url_p(url: str) -> float:
-        feats = extract_phiusiil_url_features(url, tld_prob=tld_prob)
+        feats = extract_phiusiil_url_features(url, tld_prob=link_prior)
         row = pd.DataFrame([{name: feats[name] for name in feature_names}])
         return float(url_est.predict_proba(row)[:, 1][0])
 
     # The motivating false positive: a real .io site no longer looks like
     # phishing just because .io is a low-volume TLD.
-    assert _url_p("https://cloudpathology.io") < 0.5
+    assert _url_p("https://cloudpathology.io") < artifact.extra["url_threshold"]
     # github.io is a platform host; the prior no longer pins it by itself.
     assert _url_p("https://docs.github.io") < 0.99
     # vercel.app is still a free-hosting suffix. The URL-string model can
@@ -826,7 +827,7 @@ def test_url_only_model_does_not_flag_apex_https_brands():
     if url_est is None or artifact.extra.get("dataset", "").find("PhiUSIIL") < 0:
         pytest.skip("served model is not PhiUSIIL URL-only")
 
-    tld_prob = artifact.extra.get("tld_legit_prob") or {}
+    tld_prob = artifact.extra["url_tld_legit_prob"]
     feature_names = list(artifact.extra.get("url_features") or PHIUSIIL_URL_FEATURES)
     warn = float(artifact.extra.get("url_threshold", artifact.threshold))
     urls = (

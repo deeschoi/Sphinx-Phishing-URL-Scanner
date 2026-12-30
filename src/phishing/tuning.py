@@ -150,19 +150,23 @@ def load_artifact(path: Path | None = None) -> tuple[ModelArtifact, dict[str, st
     return ModelArtifact(**meta["artifact"]), dict(meta["estimators"])
 
 
-def load_payload(path: Path | None = None) -> dict[str, Any]:
-    """``{"estimator", "artifact", "url_estimator"}``, as the scanner expects."""
+def load_booster(path: Path, feature_names: list[str]) -> BoosterScorer:
     import xgboost as xgb
 
+    booster = xgb.Booster()
+    booster.load_model(str(path))
+    return BoosterScorer(booster, feature_names or list(booster.feature_names or []))
+
+
+def load_payload(path: Path | None = None) -> dict[str, Any]:
+    """``{"estimator", "artifact", "url_estimator"}``, as the scanner expects."""
     path = Path(path or (ARTIFACTS_DIR / META_NAME))
     artifact, files = load_artifact(path)
     url_features = list(artifact.extra.get("url_features") or [])
     payload: dict[str, Any] = {"artifact": artifact}
     for key, filename in files.items():
-        booster = xgb.Booster()
-        booster.load_model(str(path.parent / filename))
         names = artifact.feature_names if key == "estimator" else url_features
-        payload[key] = BoosterScorer(booster, names or list(booster.feature_names or []))
+        payload[key] = load_booster(path.parent / filename, names)
     return payload
 
 
