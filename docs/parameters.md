@@ -25,8 +25,25 @@ Bands are derived from the warn/block cuts the model ships with. `probably safe`
 | **legitimate** | Live page, lowest band. The model found no phishing signals — not a clearance to type a password. |
 | **unreachable** | The hostname did not resolve. No live-site rating. |
 | **not_probed** | Offline scan (`--tier A`). No live-site rating. Shown in the UI as **not rated**. |
+| **unverified** | Shown as **can't verify**. A low band the check could not back up (the page was not fetched, or the URL and page models disagree). Not a clearance. `risk` and `prediction` are null; `probability` keeps the model score. |
 
-A failed fetch is still one of the four live bands, from the URL-only model, with a note that the page was not measured.
+A failed fetch is still scored by the URL-only model, with a note that the page was not measured. A low band from it becomes `unverified`; a suspicious or phishing band is shown as-is.
+
+## verdict_reason
+
+Set exactly when the verdict is `unverified`, otherwise `null`. `text` is one or two plain sentences that never say the site is safe or phishing. When the failed fetch's path is kit-shaped, the text also notes that a `.html` or `.php` ending is common in phishing kits and in real sites.
+
+| Code | Cause |
+|---|---|
+| `connection` | Connection reset or refused |
+| `blocked` | HTTP 401, 403, 429 or 503, or an anti-bot check served with a 2xx (`cf-mitigated: challenge`, or a known interstitial title) |
+| `http_error` | Any other non-2xx status |
+| `timeout` | No answer in time |
+| `tls` | Secure connection could not be set up |
+| `not_html` | 2xx with an empty body or a non-HTML `Content-Type` |
+| `other` | Any other fetch failure, including a page that could not be parsed |
+| `redirected` | The pasted URL alone is at or above the URL block cut or has a kit-shaped path, is not a known shortener, and forwarded to a different registered domain |
+| `models_disagree` | Page measured; the URL string is at or above the URL block cut, the page is below warn, and the host is not a free-hosting platform. Also: the drift rescue would give a low band on a page with a password field |
 
 Served cuts (from `reports/06_model_card.json`):
 

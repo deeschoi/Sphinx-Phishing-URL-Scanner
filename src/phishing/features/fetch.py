@@ -25,6 +25,9 @@ DEFAULT_TIMEOUT = 8
 MAX_BYTES = 2_000_000
 MAX_REDIRECTS = 8
 REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
+HTML_TYPES = frozenset({"text/html", "application/xhtml+xml"})
+# Anti-bot interstitials answer 2xx with a page that is not the site's.
+CHALLENGE_TITLES = frozenset({"just a moment...", "attention required! | cloudflare"})
 
 
 class FetchDeadline(TimeoutError):
@@ -70,6 +73,19 @@ def _read_capped(response, max_bytes: int, deadline: float) -> tuple[bytes, bool
     return b"".join(chunks), truncated
 
 
+def _unusable(response, html: str, soup: BeautifulSoup) -> tuple[str, str] | None:
+    """``(error_kind, error)`` when a 2xx response is not the page that was asked for."""
+    if response.headers.get("cf-mitigated", "").strip().lower() == "challenge":
+        return "challenge", "anti-bot challenge"
+    title = soup.find("title")
+    if title and title.get_text(strip=True).lower() in CHALLENGE_TITLES:
+        return "challenge", "anti-bot challenge"
+    media = response.headers.get("Content-Type", "").split(";")[0].strip().lower()
+    if not html.strip() or (media and media not in HTML_TYPES):
+        return "not_html", "not a web page"
+    return None
+
+
 def fetch_page(
     url: str,
     timeout: int = DEFAULT_TIMEOUT,
@@ -83,7 +99,8 @@ def fetch_page(
     us. The connection itself is made through a guarded adapter, so a hop that
     passes the URL check and then rebinds to loopback still fails.
 
-    ``ok`` requires a 2xx response. A 404, a 503, or a WAF interstitial is not a
+    ``ok`` requires a 2xx response carrying a readable HTML page, not an anti-bot
+    check. A 404, a 503, or a WAF interstitial is not a
     measurement of the page the user asked about; scoring that markup produced
     verdicts on content the target never served. Those fall back to URL-only.
 
@@ -128,6 +145,11 @@ def fetch_page(
             html = raw.decode(resp.encoding or "utf-8", errors="replace")
             ok = 200 <= resp.status_code < 300
             soup = BeautifulSoup(html, "lxml") if ok else None
+            error = None if ok else f"HTTP {resp.status_code}"
+            error_kind = None if ok else "http"
+            if ok and (problem := _unusable(resp, html, soup)):
+                error_kind, error = problem
+                ok, soup = False, None
             return FetchResult(
                 url=start_url,
                 final_url=current,
@@ -139,8 +161,8 @@ def fetch_page(
                 history_urls=list(history),
                 content_type=content_type,
                 truncated=truncated,
-                error=None if ok else f"HTTP {resp.status_code}",
-                error_kind=None if ok else "http",
+                error=error,
+                error_kind=error_kind,
             )
 
         raise TooManyRedirects(f"Exceeded {MAX_REDIRECTS} redirects")

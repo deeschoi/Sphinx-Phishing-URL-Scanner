@@ -38,6 +38,15 @@ def test_render_scan_shows_verdict_signals_and_coverage():
     assert "unicode host: пример.рф" in text
 
 
+def test_render_scan_prints_the_reason_once():
+    reason = {"code": "timeout", "text": "The site did not answer in time."}
+    for rationale in (reason["text"] + " URL string only.", ""):
+        text = render_scan(
+            {"verdict": "unverified", "verdict_reason": reason, "rationale": rationale}
+        )
+        assert text.count(reason["text"]) == 1
+
+
 def test_cmd_scan_json_flag(monkeypatch, capsys):
     from phishing import cli
 

@@ -1,0 +1,10 @@
+[
+  {
+    "url": "https://jumidai.com/ch",
+    "reported": "2026-12-12",
+    "source": "user report",
+    "confirmed": false,
+    "failure": "connection",
+    "note": "The server reset the connection. Nobody has confirmed that this link is phishing."
+  }
+]

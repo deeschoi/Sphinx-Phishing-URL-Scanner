@@ -129,6 +129,13 @@ function VerdictScale() {
           rating instead of guessing safe.
         </span>
       </p>
+      <p className="scale-off">
+        <VerdictBadge verdict="unverified" />
+        <span>
+          Off the scale. The page could not be checked, or the two models disagree,
+          so a low score is not reported as safe.
+        </span>
+      </p>
     </div>
   );
 }
@@ -157,8 +164,8 @@ export function ScannerPrimer() {
         <header>
           <h3>Verdicts Sphinx can return</h3>
           <p className="section-sub">
-            Every verdict is a cut on one probability. A rating needs a page that
-            actually loaded.
+            Ratings are cuts on one probability. Sphinx does not call a link safe
+            when it could not check the page.
           </p>
         </header>
         <VerdictScale />

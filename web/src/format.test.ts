@@ -27,6 +27,9 @@ describe("verdict", () => {
   it("maps live and reachability verdicts", () => {
     // not_probed is what the API actually returns for an offline scan;
     // fetch_failed never reaches the UI as a verdict.
+    expect(verdictLabel("unverified")).toBe("can't verify");
+    expect(badgeClass("unverified")).toBe("is-unknown");
+    expect(gaugeColour("unverified")).toBe("var(--muted)");
     expect(verdictLabel("not_probed")).toBe("not rated");
     expect(verdictLabel("unreachable")).toBe("unreachable");
     expect(badgeClass("phishing")).toBe("is-phishing");

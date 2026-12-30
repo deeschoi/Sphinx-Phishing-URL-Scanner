@@ -26,6 +26,13 @@ const PATHS: Record<string, ReactNode> = {
       <path d="m9 9 6 6M15 9l-6 6" />
     </>
   ),
+  unverified: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7" />
+      <path d="M12 17h.01" />
+    </>
+  ),
   unreachable: (
     <>
       <path d="m13.5 10.5 3-3a3.5 3.5 0 0 1 5 5l-3 3" />

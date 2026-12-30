@@ -698,7 +698,7 @@ def test_mirror_disagreement_rescues_a_platform_kit(monkeypatch):
 
 
 def test_mirror_disagreement_does_not_talk_up_a_non_platform_host(monkeypatch):
-    """Without the platform hint, a clean page on its own domain stays clean."""
+    """Without the platform hint, the score is not talked up, only left unverified."""
     from phishing.scanner import scan
 
     try:
@@ -711,7 +711,8 @@ def test_mirror_disagreement_does_not_talk_up_a_non_platform_host(monkeypatch):
 
     assert result["url_disagreement"] is False
     assert result["probability"] == pytest.approx(0.01)
-    assert result["verdict"] not in {"phishing", "suspicious"}
+    assert result["verdict"] == "unverified"
+    assert result["verdict_reason"]["code"] == "models_disagree"
 
 
 def test_unreachable_host_reports_a_url_pattern_risk():

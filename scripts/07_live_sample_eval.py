@@ -14,6 +14,7 @@ hosts differs between runs, so reachability counts are part of the result.
 from __future__ import annotations
 
 import argparse
+import math
 import random
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -29,7 +30,7 @@ LEGIT_CSV = DATASETS / "PhiUSIIL_Legitimate_Only.csv"
 PHISH_CSV = DATASETS / "PhiUSIIL_Phishing_Only.csv"
 
 # Verdicts that are a live-site risk judgment. Anything else (unreachable,
-# not_probed) means the scanner withheld a rating.
+# not_probed, unverified) means the scanner withheld a rating.
 RATED = {"phishing", "suspicious", "probably safe", "legitimate"}
 FLAGGED = {"phishing", "suspicious"}
 
@@ -121,6 +122,7 @@ def _scan_one(url: str, label: int, timeout: int) -> dict:
         url_pattern_risk=result.get("url_pattern_risk"),
         url_only=result.get("url_only"),
         url_disagreement=result.get("url_disagreement"),
+        verdict_reason=(result.get("verdict_reason") or {}).get("code"),
         reachability=(result.get("coverage") or {}).get("reachability"),
         model=result.get("model"),
         error=None,
@@ -147,6 +149,49 @@ def _confusion(rows: list[dict]) -> dict:
         "false_positive_rate": fp / (fp + tn) if (fp + tn) else 0.0,
         "precision": tp / (tp + fp) if (tp + fp) else 0.0,
     }
+
+
+def _wilson(successes: int, total: int, z: float = 1.959964) -> tuple[float, float]:
+    """95% Wilson score interval; ``total`` must be positive."""
+    p = successes / total
+    denom = 1 + z * z / total
+    centre = (p + z * z / (2 * total)) / denom
+    half = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / denom
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
+def _proportion(rows: list[dict], verdicts: set[str]) -> dict:
+    hits, total = sum(1 for r in rows if r["verdict"] in verdicts), len(rows)
+    return {
+        "numerator": hits,
+        "denominator": total,
+        "rate": hits / total if total else None,
+        "ci95": list(_wilson(hits, total)) if total else None,
+    }
+
+
+def _resolved_summary(rows: list[dict]) -> dict:
+    """Rates over every link whose host resolved, rated or not."""
+    resolved = [r for r in rows if r["verdict"] not in {"unreachable", "not_probed", "error"}]
+    phishing = [r for r in resolved if r["label"] == 1]
+    legit = [r for r in resolved if r["label"] == 0]
+    return {
+        "false_clear_rate": _proportion(phishing, {"legitimate", "probably safe"}),
+        "phishing_flag_rate": _proportion(phishing, FLAGGED),
+        "false_alarm_rate": _proportion(legit, FLAGGED),
+        "cant_verify_rate_phishing": _proportion(phishing, {"unverified"}),
+        "cant_verify_rate_legitimate": _proportion(legit, {"unverified"}),
+    }
+
+
+def _print_summary(summary: dict) -> None:
+    print("  over links whose host resolved (95% Wilson interval):")
+    for name, m in summary.items():
+        value = "n/a"
+        if m["denominator"]:
+            low, high = m["ci95"]
+            value = f"{m['rate']:.3f} [{low:.3f}, {high:.3f}]"
+        print(f"    {name}: {m['numerator']}/{m['denominator']} = {value}")
 
 
 def _reachability(rows: list[dict]) -> dict:
@@ -217,6 +262,7 @@ def main() -> None:
         "n_per_class": args.n_per_class,
         "timeout": args.timeout,
         "confusion": confusion,
+        "resolved_summary": _resolved_summary(rows),
         "reachability": _reachability(rows),
         "unrated": _unrated_url_risk(rows),
         "false_positives": [
@@ -246,6 +292,7 @@ def main() -> None:
         f"  unrated {unrated['n_unrated']} "
         f"({unrated['n_unrated_phishing']} phishing): {unrated['url_pattern_risk']}"
     )
+    _print_summary(payload["resolved_summary"])
     if args.platform_legit:
         flagged = [r for r in rows if r["verdict"] in FLAGGED]
         disagreed = [r for r in rows if r.get("url_disagreement")]

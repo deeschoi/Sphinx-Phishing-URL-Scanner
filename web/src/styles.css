@@ -441,6 +441,7 @@ body:has(.scan-progress) .brand-pupil path { transform: scaleX(.4); }
   font-size: var(--fs-xs);
 }
 .scale-off .badge { flex: none; margin: 0; }
+.scale-off + .scale-off { margin-top: var(--s3); padding-top: 0; border-top: 0; }
 
 /* ---------- status ---------- */
 
@@ -621,7 +622,8 @@ body:has(.scan-progress) .brand-pupil path { transform: scaleX(.4); }
   border-radius: var(--radius);
   padding: var(--s5);
 }
-.verdict-main { flex: 1; min-width: 260px; }
+.verdict-main { flex: 1; min-width: 260px; overflow-wrap: anywhere; }
+.verdict-reason { margin: 0 0 var(--s3); max-width: 64ch; }
 .verdict-art { display: block; width: 120px; max-width: 100%; height: auto; }
 .verdict-seal {
   display: inline-block;

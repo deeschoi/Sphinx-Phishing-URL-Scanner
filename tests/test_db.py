@@ -92,6 +92,19 @@ def test_stats_mean_probability_ignores_unreachable(db):
     assert stats["withheld"] == 1
 
 
+def test_stats_counts_unverified_apart_from_unreachable(db):
+    db.record_scan(sample_result())
+    unverified = sample_result("https://blocked.example/")
+    unverified["verdict"] = "unverified"
+    unverified["probability"] = 0.003
+    db.record_scan(unverified)
+
+    stats = db.scan_stats()
+    assert stats["verdicts"] == {"suspicious": 1, "unverified": 1}
+    assert stats["daily"][0]["mean_probability"] == pytest.approx(0.62)
+    assert stats["withheld"] == 1
+
+
 def test_stats_splits_url_only_and_disagreement(db):
     page = sample_result("https://page.example/")
     page["model"] = "XGBoost"

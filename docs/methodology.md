@@ -10,7 +10,7 @@ Sphinx only fetches public `http`/`https` URLs. Because the target is chosen by 
 - **Redirects.** Auto-redirects are off. Each hop is re-validated before it is followed, because an open redirect lets the *target* choose hop *n+1*. Up to 8 redirects are followed by hand.
 - **DNS rebinding.** The connection is bound to the address the socket actually reached, so a short-TTL name that answers public for the check and loopback for the connection is dropped mid-handshake.
 
-`user:password@host` is stripped before the request, so credentials never reach the target or scan history. Timeouts default to 8s (API max 20s). Bodies are capped at 2 MB. Only a 2xx response counts as a page: a 404, parking page, or WAF interstitial falls back to URL-only scoring instead of being scored as the site's markup.
+`user:password@host` is stripped before the request, so credentials never reach the target or scan history. Timeouts default to 8s (API max 20s). Bodies are capped at 2 MB. Only a 2xx response counts as a page: a 404, parking page, or WAF interstitial falls back to URL-only scoring instead of being scored as the site's markup. So do an empty body, a non-HTML `Content-Type`, and an anti-bot check served with a 2xx.
 
 JavaScript is never executed. SPA shells are imputed for a handful of link-count features; password / bank / pay markers are left as measured.
 
@@ -26,7 +26,9 @@ Identifiers and label leaks (`URL`, `Domain`, `Title`, `URLSimilarityIndex`, `UR
 Two estimators are persisted:
 
 1. The **48-feature page model**, used when HTML was actually measured.
-2. A **URL-only fallback**, used when HTML was not measured. Missing HTML is never scored as zeros. A failed fetch still gets a live risk band from this estimator. DNS failure (`unreachable`) and an offline `--tier A` scan (`not_probed`) do not: those verdicts withhold `risk`.
+2. A **URL-only fallback**, used when HTML was not measured. Missing HTML is never scored as zeros. A failed fetch is still scored by this estimator, but a low band it produces is shown as `unverified` (see Withheld live ratings). DNS failure (`unreachable`) and an offline `--tier A` scan (`not_probed`) get no rating either: all three verdicts withhold `risk`.
+
+A redirect is judged by where it landed: URL features, the kit-path and free-hosting checks and the URL score all use the final URL. A warning-looking address (not a known shortener) that forwards to a different registered domain is not cleared (`redirected`).
 
 The response names the page that was actually scored. A URL that 302s somewhere else shows the landing page and the hop count, because that redirect is often the whole attack.
 
@@ -38,12 +40,16 @@ The page model's heaviest weights (`NoOfExternalRef` 57%, `LineOfCode` 10%, `NoO
 
 - **Drift.** Page says phishing, URL string looks clean, host is not a free-hosting suffix and the path is not kit-shaped → use the URL score. A kit path on a compromised domain is not talked down.
 - **Mirror.** Page says clean, URL string is at or above the URL block cut, and the host *is* on a free-hosting suffix (`github.io`, `vercel.app`, `start.page`, `webnode.page`, …) → use the URL score. Platform HTML looks rich by construction.
+- **Drift with a password field.** If the drift rescue would give a low band but the page has a password field, the verdict is `unverified` (code `models_disagree`).
+- **models_disagree.** Page says clean, URL string is at or above the URL block cut, and the host is *not* a free-hosting suffix → the verdict is `unverified` (code `models_disagree`), not a low band. Neither score is used to clear the site or call it phishing.
+
+Without a password field the drift rescue is unchanged on purpose: withholding there was measured and only cost legitimate sites.
 
 That suffix list is a routing hint, not a model feature. In PhiUSIIL it covers 22,478 phishing rows and 1 legitimate row; trained as an input it scored real docs sites at *p* ≈ 0.999. When the two scores disagree, or differ by 0.2 or more, the Scanner shows both rather than hiding the unused estimator.
 
 ## Withheld live ratings
 
-DNS failure (`unreachable`) and an offline `--tier A` scan (`not_probed`) do not get a live `risk` band. A failed fetch still does: the URL-only model scores the string.
+DNS failure (`unreachable`) and an offline `--tier A` scan (`not_probed`) do not get a live `risk` band. A failed fetch does: the URL-only model scores the string. But a clean-looking band whose page was not seen is shown as `unverified` ("can't verify"), not as `legitimate` or `probably safe`. Suspicious and phishing bands are shown as they are. See `verdict_reason` in [parameters.md](parameters.md).
 
 Unreachable hosts may show a `url_pattern_risk` chip (`URL pattern: phishing` / `suspicious`) only when the origin string, or a kit-shaped path (`*.html`, `*.php`, …), actually looks like phishing. A clean origin is left unchipped — that is not a safety clearance, and the chip never reuses the live-verdict colours. Kit-shaped paths are a routing hint like the free-hosting suffixes, not a model feature: counting any path in the URL-only model made `/en-us` look like a kit. The origin-only model ignores the path, so a dead host with `/wetj/famt.html` is flagged from that suffix rather than from the host alone.
 
@@ -66,8 +72,8 @@ Grounding is the tool surface, not a request to be careful. `src/phishing/agent.
 
 The system prompt is server-side. Client messages are filtered to `user` / `assistant` turns. The `scan` object on `/api/chat` is schema-validated (unknown keys dropped); when a `scan_id` resolves in telemetry, stored `url` / `verdict` / `probability` / `model` override the client. Four things the prompt insists on:
 
-1. **Never clear a site.** A `legitimate` verdict means the model found no phishing signals — not that it is safe to type a password. On the live sample this model misses about a quarter of the phishing pages it can reach.
-2. **Say which accuracy number applies.** ~99.9% is the frozen-column holdout; ~96.7% accuracy / 90.6% recall is live re-extraction, which is what a real scan gets.
+1. **Never clear a site.** A `legitimate` verdict means the model found no phishing signals — not that it is safe to type a password. On the live sample it still clears some links labelled phishing.
+2. **Say which accuracy number applies.** ~99.9% is the frozen-column holdout; ~96.8% accuracy / 93.5% recall is live re-extraction on the links it could rate, which is what a real scan gets.
 3. **Lead with withheld / URL-only scans.** A URL-string score is not a judgment of a live site.
 4. **Volunteer the known blind spots** — the plain-HTTP prior, the `.io`/`.app` TLD prior, and phishing kits on trusted platforms — when they bear on the answer.
 

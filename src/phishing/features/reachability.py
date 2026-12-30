@@ -15,7 +15,9 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 ReachabilityStatus = Literal["resolved", "unreachable", "fetch_failed", "not_probed"]
-NetworkErrorKind = Literal["dns", "timeout", "connection", "ssl", "http", "other"]
+NetworkErrorKind = Literal[
+    "dns", "timeout", "connection", "ssl", "http", "not_html", "challenge", "other"
+]
 
 # Headlines that are live-site risk, not reachability.
 LIVE_RISK_VERDICTS = frozenset({"legitimate", "probably safe", "suspicious", "phishing"})
@@ -40,6 +42,7 @@ class LiveProbe:
     n_redirects: int = 0
     redirect_chain: tuple[str, ...] = ()
     truncated: bool = False
+    error_kind: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -52,6 +55,7 @@ class LiveProbe:
             "n_redirects": self.n_redirects,
             "redirect_chain": list(self.redirect_chain),
             "truncated": self.truncated,
+            "error_kind": self.error_kind,
         }
 
 

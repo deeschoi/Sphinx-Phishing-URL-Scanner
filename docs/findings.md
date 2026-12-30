@@ -27,6 +27,23 @@ Of 240 hosts, 58 no longer resolve (54 of them phishing). That churn, not the mo
 
 The six remaining misses are kits parked on compromised real domains (the page was not a free-hosting suffix, so the mirror rule correctly stays off) or fetches that fell back to URL-only. A path-only auxiliary signal is out of scope here. Seed 42, same size, reads 96.1% accuracy / 90.3% recall / 0.8% FPR, so the seed-7 card is not a one-draw fluke.
 
+## After "can't verify" (December 2026)
+
+Sphinx no longer calls a link safe when the page was not really read, and it judges the page a link lands on rather than the address that was pasted. Seed 202, 120 hosts per class, never used to choose the rules (`reports/phiusiil_live_sample_eval_seed202.json`). Rates are over links whose host resolved, with 95% intervals:
+
+| | Result |
+|---|---|
+| Phishing-labelled links called safe | 4 of 67 (6.0%, 2.3–14.4%) |
+| Legitimate sites flagged | 1 of 114 (0.9%, 0.2–4.8%) |
+| Legitimate sites shown "can't verify" | 21 of 114 (18.4%, 12.4–26.5%) |
+
+Read these with two cautions:
+
+- **The labels are from 2023.** All four "called safe" links were pasted as `http://` and now redirect to `https://` pages. Two load as ordinary sites (a forum, a musician), one is a company page with a login form, and one showed no title. Nobody has rechecked the labels, so all four count as misses.
+- **The sample flatters the old behaviour.** Every `http://` row in PhiUSIIL is phishing, so judging the pasted address caught those links for the wrong reason. The same rule called `http://www.wikipedia.org` suspicious and could not verify `http://github.com`.
+
+The hosts also come from the training dataset, so this is not an independent test.
+
 ## What was measured and rejected
 
 Three plausible changes made things worse and were backed out; the reasoning is in the code comments so they are not retried:
@@ -49,7 +66,7 @@ The **Research findings** tab still surfaces the 2012 leakage, encoding-audit, a
 
 ## Limitations
 
-- Training pages are **2023 crawls**. Live 2026 HTML (minified homepages, JS shells) is a shifted distribution. Treat the 99.92% grouped-holdout figure as an upper bound; live re-extraction reads **96.7% accuracy / 90.6% recall / 0.0% FPR**.
+- Training pages are **2023 crawls**. Live 2026 HTML (minified homepages, JS shells) is a shifted distribution. Treat the 99.92% grouped-holdout figure as an upper bound; live re-extraction reads **96.8% accuracy / 93.5% recall / 1.1% FPR** on the links it could rate (seed 202).
 - Roughly a quarter of PhiUSIIL phishing hosts no longer resolve, so live recall is measured on a shrinking and non-random subset of the phishing class.
 - Page fetches do not execute JavaScript. SPA shells are imputed for a handful of link-count features; password / bank / pay markers are left as measured.
 - `TLDLegitimateProb` is now a shrunk P(legit|TLD), not the CSV's volume share. Rare reputable TLDs no longer look identical to phishing TLDs.

@@ -6,6 +6,7 @@ export type Verdict =
   | "suspicious"
   | "probably safe"
   | "legitimate"
+  | "unverified"
   | "unreachable"
   | "not_probed";
 
@@ -97,6 +98,8 @@ export interface ScanResult {
   http_status?: number | null;
   reachability: Reachability;
   verdict: Verdict;
+  /** Why the verdict is "unverified"; null otherwise, absent on older stored scans. */
+  verdict_reason?: { code: string; text: string } | null;
   /** null whenever the verdict is withheld — there is no live-site rating. */
   risk: Risk | null;
   prediction: "phishing" | "legitimate" | null;

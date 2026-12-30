@@ -47,7 +47,14 @@ jobs:
           pip install -e ".[dev]" --no-deps
           pip install "pytest==9.1.1" "httpx==0.28.1" "fakeredis[lua]==2.40.0"
 
+      # artifacts/ is gitignored, so model-backed tests skip without this.
+      - name: Train
+        if: matrix.python-version == '3.12'
+        run: python -m phishing.cli train
+
       - name: Test
+        env:
+          SPHINX_REQUIRE_MODEL: ${{ matrix.python-version == '3.12' && '1' || '0' }}
         run: pytest -m "not network" -q
 
   lint:
@@ -131,7 +138,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install pip-audit
-          pip-audit -r requirements.txt
+          # No fixed release exists yet, and Sphinx never reaches either flaw.
+          # Drop each line once a fix ships.
+          # CVE-2026-92786 (lightgbm): needs a crafted model file; we load none.
+          # CVE-2026-137940 (pillow, via matplotlib): needs ImageMath on a crafted image.
+          pip-audit -r requirements.txt \
+            --ignore-vuln CVE-2026-92786 \
+            --ignore-vuln CVE-2026-137940
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -167,6 +180,8 @@ jobs:
           tags: phishing-scanner:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          # A cached `apt-get upgrade` layer misses new Debian security fixes.
+          no-cache-filters: runtime
 
       - name: Smoke-test the container
         run: |
