@@ -5,12 +5,6 @@ import { BLOCK_P, GAUGE_CIRCUMFERENCE, WARN_P, gaugeColour } from "../verdict";
 
 const COUNT_MS = 1200;
 
-const ZONES = [
-  { cls: "is-safe", from: 0, to: WARN_P },
-  { cls: "is-warn", from: WARN_P, to: BLOCK_P },
-  { cls: "is-danger", from: BLOCK_P, to: 1 },
-];
-
 /** Counts from 0 to target. jsdom (no matchMedia) and reduced motion get the end value. */
 function useCountUp(target: number, enabled: boolean) {
   const [value, setValue] = useState(enabled ? 0 : target);
@@ -38,6 +32,8 @@ export function Gauge({
   urlOnly,
   listed = false,
   animate = false,
+  warn = WARN_P,
+  block = BLOCK_P,
 }: {
   probability: number;
   verdict: string;
@@ -46,7 +42,15 @@ export function Gauge({
   listed?: boolean;
   /** Fill the arc and count the number up on mount. */
   animate?: boolean;
+  /** The cuts this scan was judged by. The page and link models differ. */
+  warn?: number;
+  block?: number;
 }) {
+  const zones = [
+    { cls: "is-safe", from: 0, to: warn },
+    { cls: "is-warn", from: warn, to: block },
+    { cls: "is-danger", from: block, to: 1 },
+  ];
   const shown = useCountUp(probability, animate);
   const offset = GAUGE_CIRCUMFERENCE * (1 - probability);
   return (
@@ -54,7 +58,7 @@ export function Gauge({
       <svg viewBox="0 0 120 120" className="gauge-svg" aria-hidden="true">
         <circle className="gauge-halo" cx="60" cy="60" r="57" />
         <circle className="gauge-track" cx="60" cy="60" r="52" />
-        {ZONES.map((z) => (
+        {zones.map((z) => (
           <circle
             key={z.cls}
             className={`gauge-zone ${z.cls}`}
@@ -65,7 +69,7 @@ export function Gauge({
             strokeDashoffset={-GAUGE_CIRCUMFERENCE * z.from}
           />
         ))}
-        {[WARN_P, BLOCK_P].map((p) => (
+        {[warn, block].map((p) => (
           // The svg is already rotated -90deg, so p*360deg from 3 o'clock lands on the arc.
           <line
             key={p}

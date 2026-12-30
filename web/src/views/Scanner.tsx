@@ -360,6 +360,8 @@ function ScanResultView({ result }: { result: ScanResult }) {
           verdict={result.verdict}
           urlOnly={result.url_only}
           listed={result.reputation?.listed}
+          warn={quality.warn_threshold}
+          block={quality.block_threshold}
         />
       </div>
 
