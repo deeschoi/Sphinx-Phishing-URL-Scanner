@@ -144,8 +144,8 @@ def train_phiusiil_model(*, model_name: str = MODEL_NAME) -> dict[str, Any]:
             "and never scores placeholder zeros as a kit. The held-out numbers "
             "here are measured on the frozen 2023 columns and do not transfer "
             "to live 2026 scans: on a 240-host live sample (scripts/07, seed "
-            "7) the scanner reads 96.7% accuracy, 90.6% recall, 0.0% FPR, with "
-            "58 of 240 hosts no longer resolving. TLDLegitimateProb is a "
+            "202) the scanner reads 96.8% accuracy, 93.5% recall, 1.1% FPR on "
+            "the links it rated, with 85 of 240 left unrated. TLDLegitimateProb is a "
             "Bayesian-shrunk P(legit|TLD) fit on the training split (not the "
             "CSV's P(TLD|legit) volume share). Free hosting suffixes carry "
             "22,478 phishing rows against 1 legitimate row and are kept out "
@@ -154,16 +154,17 @@ def train_phiusiil_model(*, model_name: str = MODEL_NAME) -> dict[str, Any]:
         ),
         "live_sample": {
             "script": "scripts/07_live_sample_eval.py",
-            "seed": 7,
+            "seed": 202,
             "n_per_class": 120,
-            "accuracy": 0.967,
-            "recall": 0.906,
-            "false_positive_rate": 0.000,
-            "precision": 1.000,
-            "unrated_hosts": 58,
+            "accuracy": 0.968,
+            "recall": 0.935,
+            "false_positive_rate": 0.011,
+            "precision": 0.983,
+            "unrated_hosts": 85,
             "note": (
                 "Live re-extraction over the network, not the frozen CSV. "
-                "Rated hosts only; unreachable hosts get a URL-pattern chip."
+                "Rated hosts only; dead hosts and links that could not be "
+                "verified are not rated."
             ),
         },
     }

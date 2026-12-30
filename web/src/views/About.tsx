@@ -51,9 +51,9 @@ export function About() {
               <dd>training URLs (PhiUSIIL, 2023), 42.8% phishing</dd>
             </div>
             <div>
-              <dt>96.7%</dt>
+              <dt>96.8%</dt>
               <dd>
-                accuracy re-scanning 240 live sites, vs 99.92% on the dataset's held-out split
+                accuracy on the 155 of 240 live links it could rate, vs 99.92% on the dataset's held-out split
               </dd>
             </div>
           </dl>

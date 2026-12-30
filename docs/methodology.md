@@ -72,8 +72,8 @@ Grounding is the tool surface, not a request to be careful. `src/phishing/agent.
 
 The system prompt is server-side. Client messages are filtered to `user` / `assistant` turns. The `scan` object on `/api/chat` is schema-validated (unknown keys dropped); when a `scan_id` resolves in telemetry, stored `url` / `verdict` / `probability` / `model` override the client. Four things the prompt insists on:
 
-1. **Never clear a site.** A `legitimate` verdict means the model found no phishing signals — not that it is safe to type a password. On the live sample this model misses about a quarter of the phishing pages it can reach.
-2. **Say which accuracy number applies.** ~99.9% is the frozen-column holdout; ~96.7% accuracy / 90.6% recall is live re-extraction, which is what a real scan gets.
+1. **Never clear a site.** A `legitimate` verdict means the model found no phishing signals — not that it is safe to type a password. On the live sample it still clears some links labelled phishing.
+2. **Say which accuracy number applies.** ~99.9% is the frozen-column holdout; ~96.8% accuracy / 93.5% recall is live re-extraction on the links it could rate, which is what a real scan gets.
 3. **Lead with withheld / URL-only scans.** A URL-string score is not a judgment of a live site.
 4. **Volunteer the known blind spots** — the plain-HTTP prior, the `.io`/`.app` TLD prior, and phishing kits on trusted platforms — when they bear on the answer.
 

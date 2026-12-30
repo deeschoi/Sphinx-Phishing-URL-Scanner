@@ -1,5 +1,5 @@
 {
-  "trained_at": "2026-09-08T17:52:21+00:00",
+  "trained_at": "2026-12-30T01:47:41+00:00",
   "dataset": "PhiUSIIL Phishing URL (Prasad & Chandra, 2023)",
   "n_rows": 235795,
   "evaluation": "grouped holdout by hostname; no host shared between train and test",
@@ -65,8 +65,8 @@
     "precision": 0.9996163069544365,
     "recall": 0.9986583612841399,
     "f1": 0.999137104506232,
-    "log_loss": 0.0019142706406750712,
-    "brier": 0.0005605860498750189
+    "log_loss": 0.0019142706878483295,
+    "brier": 0.0005605860496871173
   },
   "thresholds": {
     "warn": {
@@ -76,8 +76,8 @@
       "precision": 0.9995684488132343,
       "recall": 0.9988500239578342,
       "f1": 0.9992091072498502,
-      "log_loss": 0.0019142706406750712,
-      "brier": 0.0005605860498750189,
+      "log_loss": 0.0019142706878483295,
+      "brier": 0.0005605860496871173,
       "tn": 26961,
       "fp": 9,
       "fn": 24,
@@ -93,8 +93,8 @@
       "precision": 0.9998560253395402,
       "recall": 0.9982750359367513,
       "f1": 0.9990649051717937,
-      "log_loss": 0.0019142706406750712,
-      "brier": 0.0005605860498750189,
+      "log_loss": 0.0019142706878483295,
+      "brier": 0.0005605860496871173,
       "tn": 26967,
       "fp": 3,
       "fn": 36,
@@ -134,8 +134,8 @@
       "precision": 0.9895647321428571,
       "recall": 0.8496885481552467,
       "f1": 0.91430781129157,
-      "log_loss": 0.19383345696250445,
-      "brier": 0.057514908463005755
+      "log_loss": 0.19383347034454346,
+      "brier": 0.05751490592956543
     },
     "thresholds": {
       "warn": {
@@ -145,8 +145,8 @@
         "precision": 0.9872848417545808,
         "recall": 0.8519885002395784,
         "f1": 0.9146604938271605,
-        "log_loss": 0.19383345696250445,
-        "brier": 0.057514908463005755,
+        "log_loss": 0.19383347034454346,
+        "brier": 0.05751490592956543,
         "tn": 26741,
         "fp": 229,
         "fn": 3089,
@@ -162,8 +162,8 @@
         "precision": 0.9983198146002318,
         "recall": 0.8256348826066123,
         "f1": 0.9038027799632835,
-        "log_loss": 0.19383345696250445,
-        "brier": 0.057514908463005755,
+        "log_loss": 0.19383347034454346,
+        "brier": 0.05751490592956543,
         "tn": 26941,
         "fp": 29,
         "fn": 3639,
@@ -206,17 +206,17 @@
     "URLCharProb"
   ],
   "https_encoding": "IsHTTPS scheme bit; not 2012 SSLfinal_State",
-  "limitation": "PhiUSIIL phishing rows are thin HTML shells, so page-richness features nearly separate the classes on the frozen table. The scanner uses a URL-only fallback when HTML is missing, ignores www as a subdomain, extra special character, or path/slash leak, and never scores placeholder zeros as a kit. The held-out numbers here are measured on the frozen 2023 columns and do not transfer to live 2026 scans: on a 240-host live sample (scripts/07, seed 7) the scanner reads 96.7% accuracy, 90.6% recall, 0.0% FPR, with 58 of 240 hosts no longer resolving. TLDLegitimateProb is a Bayesian-shrunk P(legit|TLD) fit on the training split (not the CSV's P(TLD|legit) volume share). Free hosting suffixes carry 22,478 phishing rows against 1 legitimate row and are kept out of the feature set; they gate a mirror disagreement rule so a platform-hosted kit cannot hide behind rich platform HTML.",
+  "limitation": "PhiUSIIL phishing rows are thin HTML shells, so page-richness features nearly separate the classes on the frozen table. The scanner uses a URL-only fallback when HTML is missing, ignores www as a subdomain, extra special character, or path/slash leak, and never scores placeholder zeros as a kit. The held-out numbers here are measured on the frozen 2023 columns and do not transfer to live 2026 scans: on a 240-host live sample (scripts/07, seed 202) the scanner reads 96.8% accuracy, 93.5% recall, 1.1% FPR on the links it rated, with 85 of 240 left unrated. TLDLegitimateProb is a Bayesian-shrunk P(legit|TLD) fit on the training split (not the CSV's P(TLD|legit) volume share). Free hosting suffixes carry 22,478 phishing rows against 1 legitimate row and are kept out of the feature set; they gate a mirror disagreement rule so a platform-hosted kit cannot hide behind rich platform HTML.",
   "live_sample": {
     "script": "scripts/07_live_sample_eval.py",
-    "seed": 7,
+    "seed": 202,
     "n_per_class": 120,
-    "accuracy": 0.967,
-    "recall": 0.906,
-    "false_positive_rate": 0.0,
-    "precision": 1.0,
-    "unrated_hosts": 58,
-    "note": "Live re-extraction over the network, not the frozen CSV. Rated hosts only; unreachable hosts get a URL-pattern chip."
+    "accuracy": 0.968,
+    "recall": 0.935,
+    "false_positive_rate": 0.011,
+    "precision": 0.983,
+    "unrated_hosts": 85,
+    "note": "Live re-extraction over the network, not the frozen CSV. Rated hosts only; dead hosts and links that could not be verified are not rated."
   },
   "top_importances": {
     "NoOfExternalRef": 0.6194784641265869,
@@ -232,5 +232,9 @@
     "TLDLegitimateProb": 0.007479057181626558,
     "URLLength": 0.004793841391801834
   },
-  "artifact": "/Users/suhji/DataMining/Malicious-URL-Analysis/artifacts/model.joblib"
+  "artifact": "/Users/suhji/DataMining/Malicious-URL-Analysis/artifacts/model_meta.json",
+  "native_parity_max_abs_diff": {
+    "estimator": 0.0,
+    "url_estimator": 0.0
+  }
 }

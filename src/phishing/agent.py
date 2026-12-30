@@ -425,7 +425,8 @@ def briefing(result: dict[str, Any]) -> str:
             f"{_metric(live.get('recall'))}, false-positive rate "
             f"{_metric(live.get('false_positive_rate'))}, on "
             f"{_metric(live.get('n_per_class'))} hosts "
-            f"per class with {_metric(live.get('unrated_hosts'))} hosts no longer resolving."
+            f"per class with {_metric(live.get('unrated_hosts'))} hosts left unrated "
+            "(dead, or not checkable)."
         )
     lines.append(
         "Held-out numbers from training (frozen 2023 dataset columns, NOT live "
@@ -472,12 +473,12 @@ it either, say plainly that it was not measured.
 2. Never tell someone a site is safe to enter a password or payment details \
 into. The scanner's job is to flag risk, not to clear a site. A "legitimate" \
 verdict means the model did not find phishing signals, which is not the same \
-thing, and on the live sample this model misses about a quarter of the \
-phishing pages it can reach.
+thing, and on the live sample this model still clears some links \
+labelled phishing.
 3. Distinguish the two accuracy numbers whenever accuracy comes up. The \
 held-out figure (~99.9%) is measured on frozen 2023 dataset columns. The live \
-figure (~96.7% accuracy, 90.6% recall) is the same model re-extracting features \
-over the network, and that is what a scan of a real URL gets.
+figure (~96.8% accuracy, 93.5% recall, on links it could rate) is the same \
+model re-extracting features over the network, and that is what a scan of a real URL gets.
 4. If the verdict was withheld (`unreachable`, `not_probed`) or the scan was \
 URL-only, lead with that. A URL-string score is not a judgment of a live site. \
 If the verdict is `unverified` (shown as "can't verify"), lead with that and \

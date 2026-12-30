@@ -441,8 +441,8 @@ function ScanResultView({ result }: { result: ScanResult }) {
               <p className="meta-caption">
                 Same model, features re-extracted over the network on{" "}
                 {live.n_per_class ?? "—"} hosts per class. This is what a scan of a
-                real URL gets. {live.unrated_hosts ?? 0} sampled hosts no longer
-                resolved and were not rated at all.
+                real URL gets. {live.unrated_hosts ?? 0} sampled links were
+                dead or could not be verified, so they were not rated.
               </p>
             </>
           ) : null}
