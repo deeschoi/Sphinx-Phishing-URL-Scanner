@@ -40,10 +40,10 @@ The page model's heaviest weights (`NoOfExternalRef` 66%, `LineOfCode` 9%, `NoOf
 
 - **Drift.** Page says phishing, URL string looks clean, host is not a free-hosting suffix and the path is not kit-shaped → use the URL score. A kit path on a compromised domain is not talked down.
 - **Mirror.** Page says clean, URL string is at or above the URL block cut, and the host *is* on a free-hosting suffix (`github.io`, `vercel.app`, `start.page`, `webnode.page`, …) → use the URL score. Platform HTML looks rich by construction.
-- **Drift with a password field.** If the drift rescue would give a low band but the page has a password field, the verdict is `unverified` (code `models_disagree`).
+- **Drift without a clean address.** If the drift rescue would give a low band but the page has a password field, or the address is only `probably safe`, the verdict is `unverified` (code `models_disagree`).
 - **models_disagree.** Page says clean, URL string is at or above the URL block cut, and the host is *not* a free-hosting suffix → the verdict is `unverified` (code `models_disagree`), not a low band. Neither score is used to clear the site or call it phishing.
 
-Without a password field the drift rescue is unchanged on purpose: withholding there was measured and only cost legitimate sites.
+Otherwise the drift rescue clears the site on purpose: withholding there was measured and only cost legitimate sites. A rescued score is judged by the link model's cuts, not the page model's.
 
 That suffix list is a routing hint, not a model feature. In PhiUSIIL it covers 22,478 phishing rows and 1 legitimate row; trained as an input it scored real docs sites at *p* ≈ 0.999. When the two scores disagree, or differ by 0.2 or more, the Scanner shows both rather than hiding the unused estimator.
 
@@ -86,6 +86,6 @@ Grounding is the tool surface, not a request to be careful. `src/phishing/agent.
 The system prompt is server-side. Client messages are filtered to `user` / `assistant` turns. The `scan` object on `/api/chat` is schema-validated (unknown keys dropped); when a `scan_id` resolves in telemetry, stored `url` / `verdict` / `probability` / `model` override the client. Four things the prompt insists on:
 
 1. **Never clear a site.** A `legitimate` verdict means the model found no phishing signals — not that it is safe to type a password. On the live sample it still clears some links labelled phishing.
-2. **Say which accuracy number applies.** ~99.9% is the frozen-column holdout; ~95% accuracy / 92% recall is measured on recent live links it could rate, which is what a real scan gets.
+2. **Say which accuracy number applies.** ~99.9% is the frozen-column holdout; ~96% accuracy / 92% recall is measured on recent live links it could rate, which is what a real scan gets.
 3. **Lead with withheld / URL-only scans.** A URL-string score is not a judgment of a live site.
 4. **Volunteer the known blind spots** — the per-TLD prior, links judged from the address alone, and phishing kits on trusted platforms — when they bear on the answer.
