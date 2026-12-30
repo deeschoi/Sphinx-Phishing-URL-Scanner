@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { Scanner } from "./views/Scanner";
-import type { ScanResult } from "./types";
+import type { Reputation, ReputationSource, ScanResult } from "./types";
 
 // The idle primer shows example badges too; only the result card's badge counts.
 const RESULT_BADGE = { selector: ".verdict-card .badge" };
@@ -381,6 +381,80 @@ describe("Scanner", () => {
     expect(document.querySelector(".verdict-reason")).toBeNull();
     expect(screen.getByText("Plain rationale.")).toBeInTheDocument();
     expect(screen.getByText("URL pattern: phishing")).toBeInTheDocument();
+  });
+
+  async function scanReputation(overrides: Partial<ScanResult>) {
+    stubScanApi(scanResult(overrides));
+    renderScanner("/?url=https%3A%2F%2Fexample.com");
+    await screen.findByRole("button", { name: "Export JSON" });
+  }
+
+  function reputation(
+    status: ReputationSource["status"],
+    detail = "Checked.",
+  ): Reputation {
+    return {
+      sources: [
+        { name: "safe_browsing", label: "Google Safe Browsing", status, detail },
+        { name: "urlhaus", label: "URLhaus", status, detail },
+      ],
+      domain_age_days: 400,
+      listed: status === "match",
+    };
+  }
+
+  const advisory = () => screen.queryAllByRole("link", { name: "Advisory provided by Google" });
+
+  it("says a listed link is on a blocklist and labels the gauge as the model's", async () => {
+    await scanReputation({
+      verdict: "phishing",
+      risk: "phishing",
+      reputation: reputation("match"),
+    });
+    expect(screen.getByText("This link is on a blocklist.")).toBeInTheDocument();
+    expect(screen.getByText(/suspected unsafe page/)).toBeInTheDocument();
+    expect(document.querySelector(".gauge-label")).toHaveTextContent("model'sscore");
+    expect(advisory()).toHaveLength(2);
+  });
+
+  it("does not put Google's name on another source's listing", async () => {
+    const data = reputation("match");
+    data.sources[0].status = "clear";
+    await scanReputation({ verdict: "phishing", risk: "phishing", reputation: data });
+    expect(document.querySelector(".listed-line")).toHaveTextContent("Listed by URLhaus.");
+    expect(document.querySelector(".listed-line")).not.toHaveTextContent("Google");
+  });
+
+  it("shows not listed with the caveat, domain age and a long detail", async () => {
+    const detail = "x".repeat(2000);
+    await scanReputation({ reputation: reputation("clear", detail) });
+    expect(screen.getAllByText("not listed")).toHaveLength(2);
+    expect(screen.getByText("13 months")).toBeInTheDocument();
+    expect(screen.getByText("Not being listed does not mean a link is safe.")).toBeInTheDocument();
+    expect(screen.getAllByText(detail, { exact: false })).toHaveLength(2);
+    expect(screen.queryByText("This link is on a blocklist.")).not.toBeInTheDocument();
+    expect(advisory()).toHaveLength(0);
+    expect(screen.getByText(/lists are not perfect/)).toBeInTheDocument();
+  });
+
+  it("does not call a domain-age result a listing", async () => {
+    const data = reputation("clear");
+    data.sources.push({ name: "rdap", label: "Domain age (RDAP)", status: "note", detail: "New." });
+    await scanReputation({ reputation: data });
+    expect(screen.getByText("new domain")).toBeInTheDocument();
+    expect(screen.queryByText("related listing")).not.toBeInTheDocument();
+  });
+
+  it("shows no Google attribution when every source was skipped", async () => {
+    await scanReputation({ reputation: reputation("skipped") });
+    expect(screen.getAllByText("not checked")).toHaveLength(2);
+    expect(advisory()).toHaveLength(0);
+  });
+
+  it.each([undefined, null])("renders a scan whose reputation is %s", async (value) => {
+    await scanReputation({ reputation: value });
+    expect(screen.queryByText("Reputation checks")).not.toBeInTheDocument();
+    expect(advisory()).toHaveLength(0);
   });
 
   it("shows both estimator scores when the disagreement rule fires", async () => {

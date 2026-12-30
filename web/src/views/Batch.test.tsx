@@ -8,7 +8,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("exports the verdict reason as the last CSV column", async () => {
+it("exports the verdict reason and blocklist columns", async () => {
+  const reputation = (status: string, listed: boolean) => ({
+    sources: [{ name: "urlhaus", label: "URLhaus", status, detail: "" }],
+    domain_age_days: null,
+    listed,
+  });
   const job = (id: string, result: object) => ({
     job_id: id,
     status: "done",
@@ -37,6 +42,9 @@ it("exports the verdict reason as the last CSV column", async () => {
                       verdict_reason: { code: "timeout", text: 'Timed out, so "unchecked".' },
                     }),
                     job("old", { verdict: "legitimate" }),
+                    job("hit", { verdict: "phishing", reputation: reputation("match", true) }),
+                    job("miss", { verdict: "legitimate", reputation: reputation("clear", false) }),
+                    job("off", { verdict: "legitimate", reputation: reputation("skipped", false) }),
                   ],
                 },
           ),
@@ -51,8 +59,11 @@ it("exports the verdict reason as the last CSV column", async () => {
   expect(await screen.findByText("can't verify")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Export CSV" }));
 
-  const [header, first, second] = download.mock.calls[0][1].split("\n");
-  expect(header.endsWith(",error,reason")).toBe(true);
-  expect(first.endsWith(',done,,"Timed out, so ""unchecked""."')).toBe(true);
-  expect(second.endsWith(",done,,")).toBe(true);
+  const [header, first, second, hit, miss, off] = download.mock.calls[0][1].split("\n");
+  expect(header.endsWith(",error,reason,blocklisted")).toBe(true);
+  expect(first.endsWith(',done,,"Timed out, so ""unchecked"".",')).toBe(true);
+  expect(second.endsWith(",done,,,")).toBe(true);
+  expect(hit.endsWith(",done,,,yes")).toBe(true);
+  expect(miss.endsWith(",done,,,no")).toBe(true);
+  expect(off.endsWith(",done,,,")).toBe(true);
 });

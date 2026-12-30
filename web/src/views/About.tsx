@@ -33,6 +33,13 @@ export function About() {
               score up or down. Private and local addresses are refused before any request is made.
             </p>
             <p>
+              When reputation checks are on, a scan also asks Google Safe Browsing and URLhaus
+              whether the link is listed, and looks up how old the domain is. A listing overrides
+              the model. Google cannot guarantee its information is comprehensive or error-free:
+              some risky sites may not be identified, and some safe sites may be identified in
+              error. Not being listed does not mean a link is safe.
+            </p>
+            <p>
               The original coursework lives on under the Research tab. Nothing there is used to
               score a URL.
             </p>

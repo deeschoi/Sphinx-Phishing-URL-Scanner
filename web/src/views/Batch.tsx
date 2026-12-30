@@ -10,10 +10,11 @@ import {
 } from "../api";
 import { EmptyState, StatusMessage } from "../components/EmptyState";
 import emptyHistoryArt from "../assets/art/empty-history.svg";
+import { ReputationNotice } from "../components/ReputationNotice";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { downloadJson, downloadText } from "../export";
 import { formatProbability } from "../format";
-import type { ScanBatch, ScanJob } from "../types";
+import type { Reputation, ScanBatch, ScanJob } from "../types";
 
 export function Batch() {
   const [text, setText] = useState("");
@@ -71,7 +72,7 @@ export function Batch() {
   }
 
   function exportCsv() {
-    const header = "url,final_url,verdict,probability,model,status,error,reason";
+    const header = "url,final_url,verdict,probability,model,status,error,reason,blocklisted";
     const rows = jobs.map((job) =>
       [
         csv(job.url),
@@ -82,6 +83,7 @@ export function Batch() {
         csv(job.status),
         csv(job.error ?? ""),
         csv(job.result?.verdict_reason?.text ?? ""),
+        blocklisted(job.result?.reputation),
       ].join(","),
     );
     downloadText(`sphinx-batch-${batch?.batch_id ?? "results"}.csv`, [header, ...rows].join("\n"), "text/csv");
@@ -135,6 +137,7 @@ export function Batch() {
             </button>
           </div>
         </div>
+        <ReputationNotice />
       </form>
 
       {error ? <StatusMessage message={error} error /> : null}
@@ -177,6 +180,15 @@ function BatchRow({ job }: { job: ScanJob }) {
       <td className="num">{result ? formatProbability(result.probability) : "—"}</td>
     </tr>
   );
+}
+
+/** "no" only when a blocklist actually answered; blank means unknown. */
+function blocklisted(reputation: Reputation | null | undefined) {
+  if (reputation?.listed) return "yes";
+  const checked = reputation?.sources.some(
+    (s) => s.name !== "rdap" && (s.status === "clear" || s.status === "note"),
+  );
+  return checked ? "no" : "";
 }
 
 function csv(value: string) {

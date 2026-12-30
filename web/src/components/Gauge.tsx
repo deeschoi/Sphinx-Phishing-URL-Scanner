@@ -36,11 +36,14 @@ export function Gauge({
   probability,
   verdict,
   urlOnly,
+  listed = false,
   animate = false,
 }: {
   probability: number;
   verdict: string;
   urlOnly: boolean;
+  /** A blocklist decided the verdict, so the number is only the model's opinion. */
+  listed?: boolean;
   /** Fill the arc and count the number up on mount. */
   animate?: boolean;
 }) {
@@ -85,7 +88,13 @@ export function Gauge({
       <div className="gauge-label">
         <strong>{formatProbability(shown)}</strong>
         <span>
-          {verdict === "unverified" ? (
+          {listed ? (
+            <>
+              model&apos;s
+              <br />
+              score
+            </>
+          ) : verdict === "unverified" ? (
             // A bare low "phishing probability" would read as a clean bill of health.
             <>
               score only,

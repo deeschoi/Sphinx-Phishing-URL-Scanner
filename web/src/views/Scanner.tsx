@@ -1,17 +1,18 @@
-import { type CSSProperties, type FormEvent, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, Fragment, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { fetchScan, scanUrl, warmScanner } from "../api";
 import { Analyst } from "../components/Analyst";
 import { Gauge } from "../components/Gauge";
 import { Lottie } from "../components/Lottie";
 import { StatusMessage } from "../components/EmptyState";
+import { ReputationNotice } from "../components/ReputationNotice";
 import { ScannerPrimer } from "../components/Primer";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { downloadJson } from "../export";
 import { prefersStillness } from "../motion";
 import { fixed, formatProbability, pct, yesNo } from "../format";
 import { WITHHELD_VERDICTS, gaugeColour, urlPatternClass, urlPatternLabel } from "../verdict";
-import type { ScanResult, Signal } from "../types";
+import type { Reputation, ReputationSource, ScanResult, Signal } from "../types";
 import scanSweep from "../assets/lottie/scan-sweep.json";
 import verdictSeal from "../assets/lottie/verdict-seal.json";
 import unreachableArt from "../assets/art/unreachable.svg";
@@ -205,6 +206,7 @@ export function Scanner() {
               </button>
             ))}
           </p>
+          <ReputationNotice />
         </section>
         <div aria-live="polite" aria-atomic="true">
           {scanning ? (
@@ -326,6 +328,7 @@ function ScanResultView({ result }: { result: ScanResult }) {
         <div className="verdict-main">
           <Lottie data={verdictSeal} className="verdict-seal" />
           <VerdictBadge verdict={result.verdict} />
+          {result.reputation?.listed ? <ListedLine reputation={result.reputation} /> : null}
           {patternRisk ? (
             <span
               className={`badge-url-pattern ${urlPatternClass(patternRisk)}`}
@@ -356,6 +359,7 @@ function ScanResultView({ result }: { result: ScanResult }) {
           probability={result.probability}
           verdict={result.verdict}
           urlOnly={result.url_only}
+          listed={result.reputation?.listed}
         />
       </div>
 
@@ -372,7 +376,11 @@ function ScanResultView({ result }: { result: ScanResult }) {
       ) : null}
 
       <h3 className="section-title">
-        {result.url_only ? URL_ONLY_SIGNALS_TITLE : LIVE_SIGNALS_TITLE}
+        {result.url_only
+          ? URL_ONLY_SIGNALS_TITLE
+          : result.reputation?.listed
+            ? "What moved the model's score"
+            : LIVE_SIGNALS_TITLE}
       </h3>
       <p className="section-sub">
         {result.url_only ? URL_ONLY_SIGNALS_SUB : LIVE_SIGNALS_SUB}
@@ -447,6 +455,7 @@ function ScanResultView({ result }: { result: ScanResult }) {
             </>
           ) : null}
         </div>
+        {result.reputation ? <ReputationCard reputation={result.reputation} /> : null}
       </div>
 
       <Analyst result={result} />
@@ -462,6 +471,99 @@ function ScanResultView({ result }: { result: ScanResult }) {
         </button>
       </div>
     </article>
+  );
+}
+
+const SOURCE_STATUS: Record<ReputationSource["status"], string> = {
+  match: "listed",
+  note: "related listing",
+  clear: "not listed",
+  skipped: "not checked",
+  error: "couldn't check",
+};
+
+// Wording and links required by Google's Safe Browsing usage policy:
+// https://developers.google.com/safe-browsing/reference/Appropriate.Usage
+function GoogleAdvisory() {
+  return (
+    <a href="https://developers.google.com/safe-browsing/v4/advisory">
+      Advisory provided by Google
+    </a>
+  );
+}
+
+// RDAP is a domain-age lookup, not a list, so "not listed" would be wrong for it.
+function sourceStatus({ name, status }: ReputationSource): string {
+  if (name === "rdap" && status === "clear") return "checked";
+  if (name === "rdap" && status === "note") return "new domain";
+  return SOURCE_STATUS[status] ?? status;
+}
+
+function ListedLine({ reputation }: { reputation: Reputation }) {
+  const matches = reputation.sources.filter((s) => s.status === "match");
+  // Google's attribution must never sit on a warning that came from someone else.
+  const google = matches.some((s) => s.name === "safe_browsing");
+  const others = matches.filter((s) => s.name !== "safe_browsing").map((s) => s.label);
+  return (
+    <div className="listed-line">
+      <p>
+        <strong>This link is on a blocklist.</strong>
+        {others.length ? ` Listed by ${others.join(" and ")}.` : null}
+      </p>
+      {google ? (
+        <p>
+          Google Safe Browsing flags it as a suspected unsafe page. Learn about{" "}
+          <a href="https://developers.google.com/search/docs/monitor-debug/security/social-engineering">
+            social engineering
+          </a>{" "}
+          and{" "}
+          <a href="https://developers.google.com/search/docs/monitor-debug/security/malware">
+            malware
+          </a>
+          . Google cannot guarantee its information is complete or error-free: some risky
+          sites may not be identified, and some safe sites may be identified in error.{" "}
+          <GoogleAdvisory />.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function domainAge(days: number): string {
+  const [n, unit] =
+    days < 60
+      ? [days, "day"]
+      : days < 730
+        ? [Math.floor(days / 30.44), "month"]
+        : [Math.floor(days / 365.25), "year"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}
+
+function ReputationCard({ reputation }: { reputation: Reputation }) {
+  return (
+    <div className="meta-card reputation-card">
+      <h4>Reputation checks</h4>
+      <dl>
+        {reputation.sources.map((source) => (
+          <Fragment key={source.name}>
+            <Meta term={source.label} value={sourceStatus(source)} />
+            <dd className="source-detail">
+              {source.detail}
+              {source.name === "safe_browsing" && source.status === "match" ? (
+                <>
+                  {" "}
+                  <GoogleAdvisory />.
+                </>
+              ) : null}
+            </dd>
+          </Fragment>
+        ))}
+        {reputation.domain_age_days != null ? (
+          <Meta term="Domain age" value={domainAge(reputation.domain_age_days)} />
+        ) : null}
+      </dl>
+      <p className="meta-caption">Not being listed does not mean a link is safe.</p>
+    </div>
   );
 }
 
