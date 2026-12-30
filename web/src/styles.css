@@ -808,6 +808,20 @@ td .badge { margin-bottom: 0; }
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
+.meta-card dd.source-detail {
+  grid-column: 1 / -1;
+  text-align: left;
+  color: var(--subtle);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+.reputation-card { min-width: 0; }
+.reputation-card a, .listed-line a { color: inherit; text-decoration: underline; }
+.listed-line { margin: 0 0 var(--s3); max-width: 64ch; color: var(--danger); }
+.reputation-notice { margin: var(--s3) 0 0; max-width: 64ch; color: var(--subtle); font-size: var(--fs-xs); }
+.reputation-notice a { color: inherit; text-decoration: underline; }
+.listed-line p { margin: 0 0 var(--s1); }
 .meta-caption { margin: var(--s3) 0 0; color: var(--subtle); font-size: var(--fs-xs); }
 
 .hop-block { grid-column: 1 / -1; }

@@ -88,8 +88,23 @@ export interface Reachability {
   truncated: boolean;
 }
 
+export interface ReputationSource {
+  name: "safe_browsing" | "urlhaus" | "rdap";
+  label: string;
+  status: "match" | "note" | "clear" | "skipped" | "error";
+  detail: string;
+}
+
+export interface Reputation {
+  sources: ReputationSource[];
+  domain_age_days: number | null;
+  listed: boolean;
+}
+
 export interface ScanResult {
   url: string;
+  /** null when lookups are off or the scan is offline; absent on older stored scans. */
+  reputation?: Reputation | null;
   /** The page that was actually scored. Differs from `url` after a redirect. */
   final_url: string;
   /** Unicode form of an `xn--` host, when the landing host is punycode. */
