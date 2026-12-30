@@ -45,7 +45,7 @@ Set exactly when the verdict is `unverified`, otherwise `null`. `text` is one or
 | `redirected` | The pasted URL alone is at or above the URL block cut or has a kit-shaped path, is not a known shortener, and forwarded to a different registered domain |
 | `new_domain` | The domain was registered under 30 days ago and the band was otherwise `legitimate` or `probably safe` |
 | `listing_expired` | A stored scan whose verdict rested on a Safe Browsing listing that is now too old to show |
-| `models_disagree` | Page measured; the URL string is at or above the URL block cut, the page is below warn, and the host is not a free-hosting platform. Also: the drift rescue would give a low band on a page with a password field |
+| `models_disagree` | Page measured; the URL string is at or above the URL block cut, the page is below warn, and the host is not a free-hosting platform. Also: the drift rescue would give a low band on a page with a password field, or on an address that is only `probably safe` |
 
 ## reputation
 
@@ -61,7 +61,7 @@ Set exactly when the verdict is `unverified`, otherwise `null`. `text` is one or
 
 `clear`, `skipped`, `error` and an old domain never lower risk. The batch CSV's last column, `blocklisted`, is `yes`, `no`, or blank when no blocklist answered.
 
-Served cuts (from `reports/06_model_card.json`):
+Served cuts (page model: `reports/06_model_card.json`; link model: `models/url_model.json`). Page cuts can shift slightly when a deploy retrains with another xgboost version:
 
 | Cut | Threshold |
 |---|---|

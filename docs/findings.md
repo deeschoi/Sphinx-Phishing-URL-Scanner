@@ -51,15 +51,17 @@ The sections above test on 2023 links from the training dataset. A test on links
 - **Link model.** Retrained on PhiUSIIL plus 5,629 phishing links and 7,254 ordinary links from 2025-26, without `IsHTTPS`. Older and newer links weigh the same.
 - **Page model.** Same 2023 data, without `IsHTTPS`. Every `http://` row in PhiUSIIL is phishing, so the model flagged real http sites.
 
-Each live page was fetched once and scored by both versions, with blocklists off. Seed 404 shares no link with the sample used to choose the models (`reports/recent_live_eval.json`):
+Each live page was fetched once and scored by both versions, with blocklists off. Seed 404 shares no link with the live sample used to choose between versions (`reports/recent_live_eval.json`). It is not fully independent: its links are part of the 4,419-link test below that picked the link model, though no model trained on them.
 
 | Links first seen from October 2025 | Before | After |
 |---|---|---|
-| Ordinary sites flagged | 60 of 358 (16.8%) | **11 of 358 (3.1%, 1.7-5.4%)** |
-| Ordinary sites shown "can't verify" | 67 (18.7%) | 76 (21.2%) |
+| Ordinary sites flagged | 60 of 358 (16.8%) | **7 of 358 (2.0%, 0.9-4.0%)** |
+| Ordinary sites shown "can't verify" | 67 (18.7%) | 80 (22.3%) |
 | Phishing links flagged | 91 of 184 (49.5%) | 79 (42.9%) |
 | Phishing links called safe | 5 (2.7%) | 7 (3.8%, 1.9-7.6%) |
 | Phishing links shown "can't verify" | 88 (47.8%) | 98 (53.3%) |
+
+A third sample (seed 505), drawn after the last scanner fix, had 305 more ordinary sites: 33 were flagged before (10.8%) and 9 after (3.0%), with "can't verify" going from 74 to 76. On its 69 links labelled phishing in 2023, links called safe rose from 5 to 8. The three new ones now forward to an Adobe "missing" page, an AWS product page and a domain-sale page.
 
 Fewer real sites are flagged. The cost is that more phishing links are shown as "can't verify" instead of flagged. The rise in links called safe (5 to 7) is within noise.
 
@@ -74,7 +76,7 @@ On address alone, trained on links before October 2025 and tested on 4,419 later
 | Logistic regression on character n-grams | 0.938 | 57% |
 | Average of the last two | 0.939 | 57% |
 
-The last three score best but were **rejected**. At the same cut, on 50 well-known real pages, they flagged 2, 8 and 6, including `login.microsoftonline.com` and `accounts.google.com/signin`. The chosen one flagged none. After its final refit on all newer links it puts one over the block cut (`docs.github.io`) and one over the warn cut (`login.microsoftonline.com`). In live scans of the same 50 pages, which also read the page, wrong warnings fell from 5 to 2 (`docs.github.io` and `web.telegram.org`). The rejected models could be revisited with many more real login pages in the training data.
+The last three score best but were **rejected**. At the same cut, on 50 well-known real pages, they flagged 2, 8 and 6, including `login.microsoftonline.com` and `accounts.google.com/signin`. The chosen one flagged none. After its final refit on all newer links it puts one over the block cut (`docs.github.io`) and one over the warn cut (`login.microsoftonline.com`). In live scans of the same 50 pages, which also read the page, wrong warnings fell from 5 to 1 (`docs.github.io`). The rejected models could be revisited with many more real login pages in the training data.
 
 Cautions:
 
@@ -106,7 +108,7 @@ The **Research findings** tab still surfaces the 2012 leakage, encoding-audit, a
 
 ## Limitations
 
-- Training pages are **2023 crawls**. Live 2026 HTML (minified homepages, JS shells) is a shifted distribution. Treat the grouped-holdout figure as an upper bound. On recent live links Sphinx reads **95.1% accuracy / 91.9% recall / 3.9% FPR** on the 368 of 542 it could rate.
+- Training pages are **2023 crawls**. Live 2026 HTML (minified homepages, JS shells) is a shifted distribution. Treat the grouped-holdout figure as an upper bound. On recent live links Sphinx reads **96.2% accuracy / 91.9% recall / 2.5% FPR** on the 364 of 542 it could rate.
 - Roughly a quarter of PhiUSIIL phishing hosts no longer resolve, so live recall is measured on a shrinking and non-random subset of the phishing class.
 - Page fetches do not execute JavaScript. SPA shells are imputed for a handful of link-count features; password / bank / pay markers are left as measured.
 - `TLDLegitimateProb` is now a shrunk P(legit|TLD), not the CSV's volume share. Rare reputable TLDs no longer look identical to phishing TLDs.
