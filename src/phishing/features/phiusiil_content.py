@@ -64,10 +64,22 @@ def _is_social_host(host: str) -> bool:
     return any(host == s or host.endswith("." + s) for s in SOCIAL_HOSTS)
 
 
+def _join(page_url: str, href: str) -> str | None:
+    """``urljoin``, or ``None`` for a link too malformed to parse."""
+    try:
+        absolute = urljoin(page_url, href)
+        urlparse(absolute)
+    except ValueError:
+        return None
+    return absolute
+
+
 def _is_external(href: str, page_url: str) -> bool:
     if not href or href.startswith("data:"):
         return False
-    absolute = urljoin(page_url, href)
+    absolute = _join(page_url, href)
+    if absolute is None:
+        return True
     dest = _registered(absolute)
     src = _registered(page_url)
     return bool(dest) and dest != src
@@ -142,7 +154,11 @@ def extract_phiusiil_content_features(fetch: FetchResult, page_url: str) -> dict
         if _EMPTY_HREF.match(href):
             n_empty += 1
             continue
-        absolute = urljoin(page_url, href)
+        absolute = _join(page_url, href)
+        if absolute is None:
+            # Counted, not dropped: a link that goes nowhere is an empty ref.
+            n_empty += 1
+            continue
         dest_host = _host(absolute)
         dest_reg = _registered(absolute)
         if _is_social_host(dest_host) or dest_reg in SOCIAL_HOSTS:
@@ -159,7 +175,8 @@ def extract_phiusiil_content_features(fetch: FetchResult, page_url: str) -> dict
             candidate = (tag.get("src") or tag.get("href") or "").strip()
             if not candidate:
                 continue
-            if _is_social_host(_host(urljoin(page_url, candidate))):
+            absolute = _join(page_url, candidate)
+            if absolute and _is_social_host(_host(absolute)):
                 social = True
                 break
 

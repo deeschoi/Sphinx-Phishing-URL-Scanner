@@ -184,7 +184,8 @@ _VERDICTS = frozenset(
      "unreachable", "not_probed", "unverified"}
 )
 _REASON_CODES = frozenset(
-    {"connection", "blocked", "http_error", "timeout", "tls", "other", "models_disagree"}
+    {"connection", "blocked", "http_error", "timeout", "tls", "other",
+     "models_disagree", "redirected", "not_html"}
 )
 _RISKS = frozenset({"legitimate", "probably safe", "suspicious", "phishing"})
 _REACHABILITY = frozenset({"resolved", "unreachable", "fetch_failed", "not_probed"})

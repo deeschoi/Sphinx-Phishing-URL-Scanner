@@ -262,10 +262,15 @@ def phiusiil_feature_values(
         )
     fill = {name: float(html_fill[name]) for name in PHIUSIIL_HTML_FEATURES}
 
-    try:
-        values.update(extract_phiusiil_url_features(url, tld_prob=tld_prob))
-    except Exception as exc:  # noqa: BLE001
-        values.update(_neutral_fill(PHIUSIIL_URL_FEATURES, f"URL parse failed: {exc}", warnings))
+    def _url_features(target: str) -> None:
+        try:
+            values.update(extract_phiusiil_url_features(target, tld_prob=tld_prob))
+        except Exception as exc:  # noqa: BLE001
+            values.update(
+                _neutral_fill(PHIUSIIL_URL_FEATURES, f"URL parse failed: {exc}", warnings)
+            )
+
+    _url_features(url)
 
     probed = False
     page_fetched = False
@@ -287,6 +292,9 @@ def phiusiil_feature_values(
         else:
             result = fetch_page(url)
         page_url = result.final_url or url
+        if page_url != url:
+            # A redirect is judged by where it landed, not by what was pasted.
+            _url_features(page_url)
         observed = {
             "final_url": page_url,
             "status_code": result.status_code,
@@ -296,15 +304,16 @@ def phiusiil_feature_values(
             "error_kind": result.error_kind,
         }
         if result.ok and result.soup is not None:
-            page_fetched = True
             dns_ok = True
-            tls_inspected = page_url.lower().startswith("https://")
             try:
                 values.update(extract_phiusiil_content_features(result, page_url))
                 fill_src = html_fill or {}
                 _impute_js_shell_links(values, fill_src, warnings)
                 _impute_minified_line_length(values, fill_src, warnings)
+                page_fetched = True
+                tls_inspected = page_url.lower().startswith("https://")
             except Exception as exc:  # noqa: BLE001
+                observed["error_kind"] = "other"
                 _fill_html(f"content parse failed: {exc}")
         else:
             if result.error_kind == "dns":

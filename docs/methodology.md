@@ -10,7 +10,7 @@ Sphinx only fetches public `http`/`https` URLs. Because the target is chosen by 
 - **Redirects.** Auto-redirects are off. Each hop is re-validated before it is followed, because an open redirect lets the *target* choose hop *n+1*. Up to 8 redirects are followed by hand.
 - **DNS rebinding.** The connection is bound to the address the socket actually reached, so a short-TTL name that answers public for the check and loopback for the connection is dropped mid-handshake.
 
-`user:password@host` is stripped before the request, so credentials never reach the target or scan history. Timeouts default to 8s (API max 20s). Bodies are capped at 2 MB. Only a 2xx response counts as a page: a 404, parking page, or WAF interstitial falls back to URL-only scoring instead of being scored as the site's markup.
+`user:password@host` is stripped before the request, so credentials never reach the target or scan history. Timeouts default to 8s (API max 20s). Bodies are capped at 2 MB. Only a 2xx response counts as a page: a 404, parking page, or WAF interstitial falls back to URL-only scoring instead of being scored as the site's markup. So do an empty body, a non-HTML `Content-Type`, and an anti-bot check served with a 2xx.
 
 JavaScript is never executed. SPA shells are imputed for a handful of link-count features; password / bank / pay markers are left as measured.
 
@@ -28,6 +28,8 @@ Two estimators are persisted:
 1. The **48-feature page model**, used when HTML was actually measured.
 2. A **URL-only fallback**, used when HTML was not measured. Missing HTML is never scored as zeros. A failed fetch is still scored by this estimator, but a low band it produces is shown as `unverified` (see Withheld live ratings). DNS failure (`unreachable`) and an offline `--tier A` scan (`not_probed`) get no rating either: all three verdicts withhold `risk`.
 
+A redirect is judged by where it landed: URL features, the kit-path and free-hosting checks and the URL score all use the final URL. A warning-looking address (not a known shortener) that forwards to a different registered domain is not cleared (`redirected`).
+
 The response names the page that was actually scored. A URL that 302s somewhere else shows the landing page and the hop count, because that redirect is often the whole attack.
 
 Every scan is logged so History and Stats work. A logging failure never fails a scan. History strips credentials, query strings, fragments, and path segments that look like secrets (OTPs, JWTs, hex tokens, a segment after `/reset` / `/token` / …) before storage. Best-effort: a readable slug that is itself a secret is kept.
@@ -38,9 +40,10 @@ The page model's heaviest weights (`NoOfExternalRef` 57%, `LineOfCode` 10%, `NoO
 
 - **Drift.** Page says phishing, URL string looks clean, host is not a free-hosting suffix and the path is not kit-shaped → use the URL score. A kit path on a compromised domain is not talked down.
 - **Mirror.** Page says clean, URL string is at or above the URL block cut, and the host *is* on a free-hosting suffix (`github.io`, `vercel.app`, `start.page`, `webnode.page`, …) → use the URL score. Platform HTML looks rich by construction.
+- **Drift with a password field.** If the drift rescue would give a low band but the page has a password field, the verdict is `unverified` (code `models_disagree`).
 - **models_disagree.** Page says clean, URL string is at or above the URL block cut, and the host is *not* a free-hosting suffix → the verdict is `unverified` (code `models_disagree`), not a low band. Neither score is used to clear the site or call it phishing.
 
-The drift rescue is unchanged on purpose: withholding there was measured and only cost legitimate sites.
+Without a password field the drift rescue is unchanged on purpose: withholding there was measured and only cost legitimate sites.
 
 That suffix list is a routing hint, not a model feature. In PhiUSIIL it covers 22,478 phishing rows and 1 legitimate row; trained as an input it scored real docs sites at *p* ≈ 0.999. When the two scores disagree, or differ by 0.2 or more, the Scanner shows both rather than hiding the unused estimator.
 

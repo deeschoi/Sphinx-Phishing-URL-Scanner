@@ -106,6 +106,7 @@ def _patch_scan(
     from phishing.config import PHIUSIIL_URL_FEATURES
 
     features = pd.Series({c: 1.0 for c in PHIUSIIL_MODEL_FEATURES}, dtype="float64")
+    features["HasPasswordField"] = 0.0
     monkeypatch.setattr(
         scanner, "phiusiil_feature_values", lambda *a, **k: (features, [], probe)
     )

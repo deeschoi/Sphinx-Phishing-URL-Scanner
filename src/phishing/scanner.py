@@ -20,7 +20,12 @@ from phishing.config import (
 )
 from phishing.features.extractor import phiusiil_feature_values
 from phishing.features.fetch import fetch_page
-from phishing.features.phiusiil_url import is_free_hosting_platform, is_kit_shaped_path
+from phishing.features.phiusiil_content import _registered
+from phishing.features.phiusiil_url import (
+    extract_phiusiil_url_features,
+    is_free_hosting_platform,
+    is_kit_shaped_path,
+)
 from phishing.features.reachability import LiveProbe
 from phishing.features.url_features import SHORTENERS
 from phishing.io import load_json, to_jsonable
@@ -204,6 +209,15 @@ def _fetch_reason(probe: LiveProbe, kit_path: bool) -> dict[str, str]:
                 "The site reset or refused the connection, so its page was not checked.",
             ),
             "timeout": ("timeout", "The site did not answer in time, so its page was not checked."),
+            "not_html": (
+                "not_html",
+                "The address did not return a readable web page, so there was no page to check.",
+            ),
+            "challenge": (
+                "blocked",
+                "The site showed an anti-bot check instead of its page, so the page "
+                "was not checked.",
+            ),
             "ssl": (
                 "tls",
                 "A secure connection could not be set up, so the page was not checked.",
@@ -216,6 +230,24 @@ def _fetch_reason(probe: LiveProbe, kit_path: bool) -> dict[str, str]:
             "type (.html, .php) often used by phishing kits, and also by many real sites."
         )
     return {"code": code, "text": f"{what} {meaning}"}
+
+
+def _forwarded_elsewhere(
+    url: str, final_url: str, estimator, names: list[str], tld_prob, url_block: float
+) -> bool:
+    """A warning-looking address that handed the check to a different site.
+
+    Shorteners are exempt: forwarding elsewhere is all they do.
+    """
+    host = (urlparse(url).hostname or "").lower().rstrip(".")
+    if _registered(url) == _registered(final_url) or _is_shortener(host):
+        return False
+    if is_kit_shaped_path(url):
+        return True
+    if estimator is None:
+        return False
+    row = _row(extract_phiusiil_url_features(url, tld_prob=tld_prob), names)
+    return float(estimator.predict_proba(row)[:, 1][0]) >= url_block
 
 
 def _html_measured(probe: LiveProbe) -> bool:
@@ -518,7 +550,7 @@ def scan(
     # only string judgment the UI shows, so a kit-shaped path (ignored by the
     # origin-only model) still has to surface, and a clean origin must not be
     # rendered as "legitimate".
-    kit_path = is_kit_shaped_path(normalised)
+    kit_path = is_kit_shaped_path(final_url)
     if withheld:
         if kit_path:
             url_pattern_risk = "phishing"
@@ -540,7 +572,7 @@ def scan(
     # its own domain can never be talked up.
     disagreement = False
     disagreement_kind: str | None = None
-    platform_host = bool(is_free_hosting_platform(normalised))
+    platform_host = bool(is_free_hosting_platform(final_url))
     if (
         not use_url_only
         and page_probability is not None
@@ -574,6 +606,26 @@ def scan(
     if not withheld and risk in {"legitimate", "probably safe"}:
         if probe.status == "fetch_failed":
             verdict_reason = _fetch_reason(probe, kit_path)
+        elif _forwarded_elsewhere(
+            normalised, final_url, url_estimator, url_feature_names, tld_prob, url_block
+        ):
+            verdict_reason = {
+                "code": "redirected",
+                "text": (
+                    "The link's own address raises a warning, but it forwarded the check "
+                    "to a different site; phishing links sometimes do this to scanners. "
+                    "This does not clear the link or prove phishing."
+                ),
+            }
+        elif disagreement_kind == "drift" and features.get("HasPasswordField") == 1:
+            verdict_reason = {
+                "code": "models_disagree",
+                "text": (
+                    "The page asks for a password and its content resembles known "
+                    "phishing, but the address looks ordinary. This does not clear the "
+                    "link or prove phishing."
+                ),
+            }
         elif (
             page_probability is not None
             and url_probability is not None
@@ -627,7 +679,7 @@ def scan(
     notes = _notes(warnings)
     if shap_error:
         notes.insert(0, shap_error)
-    if disagreement_kind == "drift":
+    if disagreement_kind == "drift" and verdict_reason is None:
         notes.insert(
             0,
             "The page-content model scored this as phishing, but the URL string "
@@ -664,7 +716,7 @@ def scan(
                 fetch_note = (
                     "The page could not be fetched. This score is from the URL string only."
                 )
-            if normalised.lower().startswith("http://"):
+            if final_url.lower().startswith("http://"):
                 fetch_note += (
                     " This dataset has no legitimate HTTP pages, so plain HTTP "
                     "scores as phishing."

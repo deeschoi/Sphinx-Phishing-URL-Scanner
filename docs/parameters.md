@@ -36,12 +36,14 @@ Set exactly when the verdict is `unverified`, otherwise `null`. `text` is one or
 | Code | Cause |
 |---|---|
 | `connection` | Connection reset or refused |
-| `blocked` | HTTP 401, 403, 429 or 503 |
+| `blocked` | HTTP 401, 403, 429 or 503, or an anti-bot check served with a 2xx (`cf-mitigated: challenge`, or a known interstitial title) |
 | `http_error` | Any other non-2xx status |
 | `timeout` | No answer in time |
 | `tls` | Secure connection could not be set up |
-| `other` | Any other fetch failure |
-| `models_disagree` | Page measured; the URL string is at or above the URL block cut, the page is below warn, and the host is not a free-hosting platform |
+| `not_html` | 2xx with an empty body or a non-HTML `Content-Type` |
+| `other` | Any other fetch failure, including a page that could not be parsed |
+| `redirected` | The pasted URL alone is at or above the URL block cut or has a kit-shaped path, is not a known shortener, and forwarded to a different registered domain |
+| `models_disagree` | Page measured; the URL string is at or above the URL block cut, the page is below warn, and the host is not a free-hosting platform. Also: the drift rescue would give a low band on a page with a password field |
 
 Served cuts (from `reports/06_model_card.json`):
 
