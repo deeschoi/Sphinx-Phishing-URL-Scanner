@@ -12,13 +12,13 @@ Sphinx is a live phishing scanner. Paste a URL and it fetches the page (JavaScri
 
 Open **[https://sphinx-scanner.vercel.app/](https://sphinx-scanner.vercel.app/)**. No account and no install. Scanner, Batch, History, Stats, and Research work in the browser. Paste your own [Groq](https://console.groq.com/keys) key (`gsk_…`) in the panel when you want an explanation of a scan that already ran. That key lives in the browser’s `sessionStorage`, is sent only on `POST /api/chat` as `X-Groq-Api-Key`, and is not stored on the server. Scans themselves never need a Groq key.
 
-This repo began as a DATS 2103 coursework project on the 2012 UCI Phishing Websites table. The original notebook and write-up are unchanged under [`research/`](research/README.md). The scanner Sphinx serves today is trained on [PhiUSIIL](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset) (Prasad & Chandra, 2023).
+This repo began as a DATS 2103 coursework project on the 2012 UCI Phishing Websites table. The original notebook and write-up are unchanged under [`research/`](research/README.md). The page model Sphinx serves today is trained on [PhiUSIIL](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset) (Prasad & Chandra, 2023).
 
 How a scan is extracted, what the numbers mean, and live vs holdout results: **[docs/](docs/README.md)**.
 
 ## What Sphinx can do
 
-The score comes from a model; blocklist and domain-age checks sit beside it (see [Reputation checks](#reputation-checks)). Sphinx measures the URL string and, when it can, the HTML of the landing page, then scores those 48 features with XGBoost. Private and metadata addresses are refused before a socket is opened. The page model is used when HTML was measured; a URL-only fallback is used when it was not. SHAP bars explain whichever number is on screen.
+The score comes from a model; blocklist and domain-age checks sit beside it (see [Reputation checks](#reputation-checks)). Sphinx measures the URL string and, when it can, the HTML of the landing page, then scores those features with XGBoost. Private and metadata addresses are refused before a socket is opened. The page model is used when HTML was measured; a URL-only fallback is used when it was not. SHAP bars explain whichever number is on screen.
 
 ### Reputation checks
 
@@ -82,7 +82,7 @@ cd web && npm run dev                       # terminal 2, http://127.0.0.1:5173
 
 Vite proxies `/api` to port 8000. History and stats stay empty until you scan at least one URL.
 
-Or in a container. The image trains the model and builds the UI during the build, so it is reproducible from source alone and needs no pre-built artifact. It listens on `$PORT` (default 8000) so the same image can run locally or on a host that injects the port:
+Or in a container. The image trains the model and builds the UI during the build, packaging the committed link model from `models/`, so it needs no other pre-built artifact. It listens on `$PORT` (default 8000) so the same image can run locally or on a host that injects the port:
 
 ```bash
 docker compose up --build                     # SQLite, data in a named volume
@@ -131,13 +131,13 @@ When `SPHINX_ALLOW_ANONYMOUS` is the public opt-in (`1` / `all`) and no API key 
 ```bash
 pytest -m "not network"     # lock extractors, loaders, ML helpers, API guards
 cd web && npm test          # React / Vite unit tests
-phishing train              # PhiUSIIL XGBoost → artifacts/*.ubj + model_meta.json
+phishing train              # page model + committed link model → artifacts/
 phishing evaluate           # 2012 leakage-delta table (research, not the served model)
 phishing validate           # 2012 Tier-A drift vs 2026 legitimate URLs
 alembic upgrade head        # apply migrations (local and Docker still create tables on boot; Vercel does not)
 ```
 
-CI also typechecks and builds the UI, lints with Ruff, imports every entry point, and smoke-tests the Docker image (including that private targets return 403). Numbered scripts under `scripts/` train the served model (`06`) and run the live re-extraction eval (`07`; see [docs/](docs/README.md)). The 2012 UCI scripts and notebooks live under [`research/`](research/README.md).
+CI also typechecks and builds the UI, lints with Ruff, imports every entry point, and smoke-tests the Docker image (including that private targets return 403). Numbered scripts under `scripts/` train the served model (`06`), run the live re-extraction eval (`07`), collect recent links (`08`) and train the link model (`09`; see [docs/](docs/README.md)). The 2012 UCI scripts and notebooks live under [`research/`](research/README.md).
 
 ## Repo map
 
@@ -148,8 +148,9 @@ src/phishing/                         library: scan, train, extract, analyst
 api/                                  FastAPI: scan, chat, history, stats, UI
 web/                                  React + Vite UI
 migrations/                           alembic revisions for the scans table
-datasets/                             PhiUSIIL training CSVs (2023)
-scripts/                              served-model train (06) and live eval (07)
+datasets/                             PhiUSIIL CSVs (2023), recent phishing links (MIT, Phishing.Database)
+models/                               committed link model (scripts/09)
+scripts/                              train (06), live eval (07), link collection and link model (08, 09)
 docs/                                 methodology, parameters, findings
 tests/                                pytest; network tests marked skippable
 research/                             2012 coursework — not used at scan time

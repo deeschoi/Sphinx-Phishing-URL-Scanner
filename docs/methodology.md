@@ -1,6 +1,6 @@
 # How a scan is extracted
 
-The score comes from a model, not from a blocklist; [reputation checks](#reputation-and-domain-age) can override it upward. Sphinx measures the URL string and, when it can, the HTML of the landing page, then scores those 48 features with XGBoost. For the column list, thresholds, and payload shape, see [parameters.md](parameters.md). For live vs holdout numbers, see [findings.md](findings.md).
+The score comes from a model, not from a blocklist; [reputation checks](#reputation-and-domain-age) can override it upward. Sphinx measures the URL string and, when it can, the HTML of the landing page, then scores those features with XGBoost. For the column list, thresholds, and payload shape, see [parameters.md](parameters.md). For live vs holdout numbers, see [findings.md](findings.md).
 
 ## Guards
 
@@ -18,15 +18,15 @@ JavaScript is never executed. SPA shells are imputed for a handful of link-count
 
 Features share one definition with training:
 
-- **20 URL-string features** — length, IP host, HTTPS scheme bit, TLD prior, obfuscation, special-character ratios. `www` is not counted as a subdomain, extra special character, or path leak (every legitimate PhiUSIIL row has `www` and none has a path).
+- **20 URL-string features** — length, IP host, HTTPS scheme bit (shown, but not a model input), TLD prior, obfuscation, special-character ratios. `www` is not counted as a subdomain, extra special character, or path leak (every legitimate PhiUSIIL row has `www` and none has a path).
 - **28 HTML features** — line count, title↔domain match, favicon, forms, password fields, social/copyright markers, image/CSS/JS/self/external ref counts. These replace the 2012 reputation columns (Alexa, PageRank, inbound links) that no longer exist.
 
 Identifiers and label leaks (`URL`, `Domain`, `Title`, `URLSimilarityIndex`, `URLCharProb`, …) are dropped.
 
 Two estimators are persisted:
 
-1. The **48-feature page model**, used when HTML was actually measured.
-2. A **URL-only fallback**, used when HTML was not measured. Missing HTML is never scored as zeros. A failed fetch is still scored by this estimator, but a low band it produces is shown as `unverified` (see Withheld live ratings). DNS failure (`unreachable`) and an offline `--tier A` scan (`not_probed`) get no rating either: all three verdicts withhold `risk`.
+1. The **page model** (47 features), used when HTML was actually measured.
+2. A **URL-only link model** (19 features), used when HTML was not measured. It is trained separately on older and newer links, has its own TLD prior, and is committed in `models/`. Missing HTML is never scored as zeros. A failed fetch is still scored by this estimator, but a low band it produces is shown as `unverified` (see Withheld live ratings). DNS failure (`unreachable`) and an offline `--tier A` scan (`not_probed`) get no rating either: all three verdicts withhold `risk`.
 
 A redirect is judged by where it landed: URL features, the kit-path and free-hosting checks and the URL score all use the final URL. A warning-looking address (not a known shortener) that forwards to a different registered domain is not cleared (`redirected`).
 
@@ -36,7 +36,7 @@ Every scan is logged so History and Stats work. A logging failure never fails a 
 
 ## Disagreement
 
-The page model's heaviest weights (`NoOfExternalRef` 57%, `LineOfCode` 10%, `NoOfSelfRef` 9%) drifted between the 2023 crawl and 2026 markup, so a rich modern homepage can pin at *p* ≈ 1.0. Reconciliation runs in both directions:
+The page model's heaviest weights (`NoOfExternalRef` 66%, `LineOfCode` 9%, `NoOfSelfRef` 7%) drifted between the 2023 crawl and 2026 markup, so a rich modern homepage can pin at *p* ≈ 1.0. Reconciliation runs in both directions:
 
 - **Drift.** Page says phishing, URL string looks clean, host is not a free-hosting suffix and the path is not kit-shaped → use the URL score. A kit path on a compromised domain is not talked down.
 - **Mirror.** Page says clean, URL string is at or above the URL block cut, and the host *is* on a free-hosting suffix (`github.io`, `vercel.app`, `start.page`, `webnode.page`, …) → use the URL score. Platform HTML looks rich by construction.
@@ -86,8 +86,6 @@ Grounding is the tool surface, not a request to be careful. `src/phishing/agent.
 The system prompt is server-side. Client messages are filtered to `user` / `assistant` turns. The `scan` object on `/api/chat` is schema-validated (unknown keys dropped); when a `scan_id` resolves in telemetry, stored `url` / `verdict` / `probability` / `model` override the client. Four things the prompt insists on:
 
 1. **Never clear a site.** A `legitimate` verdict means the model found no phishing signals — not that it is safe to type a password. On the live sample it still clears some links labelled phishing.
-2. **Say which accuracy number applies.** ~99.9% is the frozen-column holdout; ~96.8% accuracy / 93.5% recall is live re-extraction on the links it could rate, which is what a real scan gets.
+2. **Say which accuracy number applies.** ~99.9% is the frozen-column holdout; ~95% accuracy / 92% recall is measured on recent live links it could rate, which is what a real scan gets.
 3. **Lead with withheld / URL-only scans.** A URL-string score is not a judgment of a live site.
-4. **Volunteer the known blind spots** — the plain-HTTP prior, the `.io`/`.app` TLD prior, and phishing kits on trusted platforms — when they bear on the answer.
-
-Asked about `http://neverssl.com`, which the scanner flags at *p* ≈ 1.0, it names `IsHTTPS` and its +10.9 log-odds contribution under Findings, then says in Commentary that the flag is more likely a false positive than evidence, because the training table has essentially no legitimate HTTP rows. That is the intended behaviour: the interesting answer is usually why a score should not be trusted.
+4. **Volunteer the known blind spots** — the per-TLD prior, links judged from the address alone, and phishing kits on trusted platforms — when they bear on the answer.
