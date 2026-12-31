@@ -24,12 +24,14 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+from collections.abc import Callable
 from urllib.parse import urlparse, urlunparse
 
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.connection import HTTPConnection, HTTPSConnection
 from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+from urllib3.exceptions import NameResolutionError, NewConnectionError
 from urllib3.poolmanager import PoolManager
 
 BLOCKED_SCHEMES = frozenset({"file", "javascript", "data", "ftp", "ftps", "mailto", "gopher"})
@@ -133,7 +135,8 @@ def resolve_host(host: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Addres
     """
     try:
         infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
-    except (socket.gaierror, UnicodeError, ValueError):
+    # Vercel raises a plain OSError, not gaierror, for a name that does not exist.
+    except (OSError, UnicodeError, ValueError):
         return []
     out = []
     for info in infos:
@@ -187,18 +190,27 @@ def _assert_public_peer(sock: socket.socket) -> None:
         raise UnsafeTargetError(f"Refusing to scan a private or local address ({ip}).")
 
 
+def _guarded_connect(conn: HTTPConnection, connect: Callable[[], socket.socket]) -> socket.socket:
+    try:
+        sock = connect()
+    except NewConnectionError as exc:
+        # urllib3 only recognises gaierror as DNS, so a plain OSError from the
+        # lookup would read as the site dropping the connection.
+        if isinstance(exc, NameResolutionError) or resolve_host(conn.host):
+            raise
+        raise NameResolutionError(conn.host, conn, socket.gaierror(str(exc))) from exc
+    _assert_public_peer(sock)
+    return sock
+
+
 class _GuardedHTTPConnection(HTTPConnection):
     def _new_conn(self) -> socket.socket:
-        sock = super()._new_conn()
-        _assert_public_peer(sock)
-        return sock
+        return _guarded_connect(self, super()._new_conn)
 
 
 class _GuardedHTTPSConnection(HTTPSConnection):
     def _new_conn(self) -> socket.socket:
-        sock = super()._new_conn()
-        _assert_public_peer(sock)
-        return sock
+        return _guarded_connect(self, super()._new_conn)
 
 
 class _GuardedHTTPConnectionPool(HTTPConnectionPool):

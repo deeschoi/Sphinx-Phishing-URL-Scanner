@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import errno
 import http.server
 import ipaddress
+import socket
 import threading
 
 import pytest
@@ -193,3 +195,24 @@ def test_legacy_tls_probe_does_not_dial_loopback_or_odd_ports(monkeypatch):
     assert value == PHISHING
     assert inspected is False
     assert any("port 22" in warning.message for warning in warnings)
+
+
+def test_missing_host_is_a_dns_failure_when_the_lookup_raises_plain_oserror(monkeypatch):
+    """Vercel's resolver raises OSError, not gaierror, for a name that does not exist."""
+
+    def missing(*_args, **_kwargs):
+        raise OSError(errno.EBUSY, "Device or resource busy")
+
+    monkeypatch.setattr(socket, "getaddrinfo", missing)
+    for scheme in ("http", "https"):
+        result = fetch_page(f"{scheme}://no-such-host.example/")
+        assert (result.ok, result.error_kind) == (False, "dns")
+
+
+def test_refused_connection_to_a_real_host_is_not_a_dns_failure(monkeypatch):
+    def refused(*_args, **_kwargs):
+        raise ConnectionRefusedError(errno.ECONNREFUSED, "Connection refused")
+
+    monkeypatch.setattr(netguard, "resolve_host", lambda _host: [ipaddress.ip_address("8.8.8.8")])
+    monkeypatch.setattr("urllib3.util.connection.create_connection", refused)
+    assert fetch_page("https://up.example/").error_kind == "connection"
