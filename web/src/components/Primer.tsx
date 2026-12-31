@@ -5,7 +5,7 @@ import { Gauge } from "./Gauge";
 import { VerdictBadge } from "./VerdictBadge";
 
 const URL_PARTS = [
-  { text: "http://", note: "No HTTPS" },
+  { text: "http://", note: "No HTTPS: shown, not scored" },
   { text: "secure-login.", note: "Bait words in the subdomain" },
   { text: "paypa1-verify.com", note: "Lookalike host: 1 for l" },
   { text: "/account/update.php", note: "Login-style path" },
@@ -16,7 +16,7 @@ const URL_PARTS = [
 const EXAMPLE_P = 0.91;
 
 const EXAMPLE_SIGNALS = [
-  { label: "No HTTPS", value: 1.8 },
+  { label: "Hostname length", value: 1.8 },
   { label: "Lookalike host", value: 1.2 },
   { label: "Password form on page", value: 0.9 },
   { label: "Few external links", value: -0.4 },

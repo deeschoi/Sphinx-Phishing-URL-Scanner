@@ -8,7 +8,7 @@ import pytest
 
 from phishing.config import PHIUSIIL_MODEL_FEATURES
 from phishing.features.reachability import LiveProbe
-from phishing.scanner import UnsafeTargetError, research_findings, scan
+from phishing.scanner import UnsafeTargetError, _coverage, research_findings, scan
 from phishing.schema import ModelArtifact
 
 
@@ -373,3 +373,23 @@ def test_the_redirect_check_uses_the_link_models_prior(monkeypatch):
     )
     scan("https://example.com")
     assert seen == [{"com": 0.1, "net": 0.1}]
+
+
+@pytest.mark.parametrize(
+    ("final_url", "status_code", "expected"),
+    [
+        ("https://a.example/", 403, True),
+        ("http://a.example/", 403, False),
+        ("https://a.example/", None, False),
+    ],
+)
+def test_coverage_reports_https_for_an_error_answer(final_url, status_code, expected):
+    probe = LiveProbe(
+        status="fetch_failed",
+        dns_ok=True,
+        page_fetched=False,
+        tls_inspected=False,
+        final_url=final_url,
+        status_code=status_code,
+    )
+    assert _coverage(probe, 19)["https"] is expected

@@ -400,7 +400,9 @@ def _coverage(probe: LiveProbe, n_model_features: int) -> dict[str, Any]:
         "page_fetched": probe.page_fetched,
         # HTTPS on the landing page, from the scheme. No handshake is made and
         # no certificate is parsed, so this is not "certificate inspected".
-        "https": probe.tls_inspected,
+        # A 403 or 404 still answered over that scheme.
+        "https": probe.tls_inspected
+        or (probe.status_code is not None and (probe.final_url or "").startswith("https://")),
         "tls_checked": probe.tls_inspected,
         "http_status": probe.status_code,
         "redirects": probe.n_redirects,
@@ -763,7 +765,7 @@ def scan(
         notes.insert(
             0,
             f"This URL redirected {probe.n_redirects} time"
-            f"{'' if probe.n_redirects == 1 else 's'} and the page scored was "
+            f"{'' if probe.n_redirects == 1 else 's'} and ended at "
             f"{final_url}.",
         )
 
